@@ -1438,6 +1438,45 @@ def test_a_ceiling_takes_counts_only(ceiling, sizes):
         ceiling(sizes, [1, 2])
 
 
+@pytest.mark.parametrize("score,selectors", [
+    (clustering_ari, ()), (clustering_mcc, ()),
+    (clustering_ari_pair, (1, 1)), (clustering_mcc_pair, (1, 1)),
+])
+def test_metrics_refuse_ragged_label_vectors(score, selectors):
+    flat = [1, 2, 3, 4]
+    ragged = [1, [2, 3], 3, 4]
+    for true, pred in ((flat, ragged), (ragged, flat)):
+        with pytest.raises(ValueError, match="labels_true and labels_pred must be 1-D"):
+            score(true, pred, *selectors)
+
+
+@pytest.mark.parametrize("score", [clustering_ari_pair, clustering_mcc_pair])
+def test_pair_metrics_refuse_array_like_selectors(score):
+    ids = [1, 2, 1, 2]
+    for cluster, label in (([1], 1), (1, [1, 2, 1, 2]), ([1, [2]], 1)):
+        with pytest.raises(ValueError, match="scalar ID"):
+            score(ids, ids, cluster, label)
+    assert score(ids, ids, np.array(1), np.int64(1)) == 1.0
+
+
+@pytest.mark.parametrize("ceiling", [MetricCeilings.rk_ceiling, MetricCeilings.ari_bound])
+def test_ceiling_checks_large_counts_and_totals_separately(ceiling):
+    with pytest.raises(ValueError, match="lists of counts"):
+        ceiling([2**63], [2**62, 2**62])
+    with pytest.raises(ValueError, match=f"got {2**64} and 0"):
+        ceiling([2**62] * 4, [0])
+    assert ceiling([2**62, 2**62], [2**62, 2**62]) == 1.0
+
+
+def test_rk_ceiling_stays_in_range_for_large_counts():
+    sizes = [880260973, 3066284567, 945589051]
+    score = MetricCeilings.rk_ceiling(sizes, [sizes[0], sizes[2], sizes[1]])
+    assert score <= 1.0
+    assert score == pytest.approx(1.0)
+    assert MetricCeilings.rk_ceiling([2**63 - 1, 1], [1, 2**63 - 1]) == pytest.approx(1.0)
+    assert MetricCeilings.rk_ceiling([2**63 - 1], [0, 2**63 - 1]) == 0.0
+
+
 @pytest.mark.parametrize("draws", [[1], [1, 1, 0, 1, 0]], ids=["one-for-three", "five-for-three"])
 def test_placement_takes_one_spillover_draw_per_point_left(draws):
     """Called directly, one draw was spread over the three points the targets leave,

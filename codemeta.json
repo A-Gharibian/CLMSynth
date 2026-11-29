@@ -66,17 +66,16 @@
     },
     "copyrightYear": 2026,
     "dateCreated": "2026-07-15",
-    "dateModified": "2026-11-22",
+    "dateModified": "2026-11-29",
     "datePublished": "2026-07-31",
     "description": "A synthetic dataset generator that decouples cluster formation from class labels to evaluate cluster-label matching algorithms and measures.",
     "developmentStatus": "https://www.repostatus.org/#active",
-    "downloadUrl": "https://github.com/A-Gharibian/CLMSynth/archive/refs/tags/v0.7.9.tar.gz",
     "funder": {
         "type": "Organization",
         "name": "VSB - Technical University of Ostrava"
     },
     "identifier": "10.5281/zenodo.21759538",
-    "installUrl": "https://pypi.org/project/clmsynth/",
+    "installUrl": "https://github.com/A-Gharibian/CLMSynth",
     "isAccessibleForFree": true,
     "issueTracker": "https://github.com/A-Gharibian/CLMSynth/issues",
     "keywords": [
@@ -252,6 +251,6 @@
             "description": "Optional. Needed only for data_source 'mdcgen'. It is GPL-3.0, so CLMSynth never ships it: users install it themselves from its repository."
         }
     ],
-    "softwareVersion": "0.7.9",
-    "version": "0.7.9"
+    "softwareVersion": "0.8.0-beta",
+    "version": "0.8.0-beta"
 }

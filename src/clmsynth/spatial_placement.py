@@ -175,8 +175,9 @@ def _weighted_pick(idx_avail: np.ndarray, count: int, coreness_avail: np.ndarray
 
 def _off_scale(score: np.ndarray) -> bool:
     """Whether the 1e-9 and 1e-12 of `_weighted_pick`, which are absolute, cannot
-    serve this score: a span below 1e-6 or above 1e150, or one to which the score's
-    dtype cannot add 1e-12. A span of 0 is not off scale: every point then ties."""
+    serve this score: a span below 1e-6 or above 1e150, or a span of 0 in a dtype that
+    rounds 1e-12 to 0 (float16), where `_weighted_pick` would divide 0 by 0. Any other
+    span of 0 is not off scale: every point then ties."""
     if score.size == 0:
         return False
     span = score.max() - score.min()
@@ -270,7 +271,7 @@ def assign_points_in_cluster(
     for label, count in ordered:
         if count == 0:
             continue
-        idx_avail = np.where(available)[0]
+        idx_avail = np.nonzero(available)[0]
         count = min(count, len(idx_avail))
 
         override = (favors_overrides or {}).get(label)
@@ -295,7 +296,7 @@ def assign_points_in_cluster(
         out[chosen] = label
         available[chosen] = False
 
-    leftover_idx = np.where(available)[0]
+    leftover_idx = np.nonzero(available)[0]
     rng.shuffle(leftover_idx)
     out[leftover_idx] = spillover_label_draws[: len(leftover_idx)]
     return out

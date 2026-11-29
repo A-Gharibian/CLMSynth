@@ -5,6 +5,19 @@ label generator behavior are additionally explained in the user manual.
 
 ---
 
+## [0.8.0-beta] — 2026-11-29
+
+GitHub-only.
+
+### Fixed
+
+- Ragged label inputs validate before generation and scoring.
+- Ceiling calculations handle large count totals without integer overflow.
+- MCC ceilings handle highly uneven group sizes.
+- Applicability checks handle malformed centroid settings.
+- BYOC rejects CSVs that would shift values into the wrong columns.
+
+
 ## [0.7.9] — 2026-11-22
 
 Same as release [0.7.2]  (2026-10-04) this patch is an AI-only audit of the code,

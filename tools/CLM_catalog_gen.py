@@ -537,7 +537,12 @@ def judge_case(case):
         return (table, code, "BUILD-ERROR", f"{type(exc).__name__}: {exc}",
                 f"- (expected {want})")
     note = f"matched {expect!r}" if hit else f"EXPECTED {expect!r} NOT FOUND"
-    status = "MISS" if not hit else ("ok" if rc == want else "BAD-EXIT")
+    if not hit:
+        status = "MISS"
+    elif rc == want:
+        status = "ok"
+    else:
+        status = "BAD-EXIT"
     return (table, code, status, note, f"{rc} (expected {want})")
 
 

@@ -328,6 +328,6 @@ def _legacy_noise_flip(base, noise, seed):
     rng = np.random.default_rng(seed)
     classes = np.unique(base)
     noisy = base.copy()
-    for idx in np.where(rng.random(len(base)) < noise)[0]:
+    for idx in np.nonzero(rng.random(len(base)) < noise)[0]:
         noisy[idx] = rng.choice(classes[classes != base[idx]])
     return pd.Series(noisy)

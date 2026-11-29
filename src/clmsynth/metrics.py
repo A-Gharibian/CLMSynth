@@ -8,7 +8,7 @@ from typing import cast
 import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike, NDArray
-from pandas.api.types import infer_dtype
+from pandas.api.types import infer_dtype, is_scalar
 from scipy.optimize import linear_sum_assignment
 from sklearn.metrics import adjusted_rand_score, matthews_corrcoef
 from sklearn.metrics.cluster import contingency_matrix
@@ -30,8 +30,13 @@ def _label_arrays(labels_true: ArrayLike, labels_pred: ArrayLike,
     # types from the object-dtype check below.  Pre-check raw lists.
     _mixed = any(isinstance(a, (list, tuple)) and infer_dtype(a) in ("mixed", "mixed-integer")
                  for a in (labels_true, labels_pred))
-    t, p = np.asarray(labels_true), np.asarray(labels_pred)
-    if t.ndim != 1 or p.ndim != 1:
+    t: np.ndarray | None
+    p: np.ndarray | None
+    try:
+        t, p = np.asarray(labels_true), np.asarray(labels_pred)
+    except ValueError:
+        t = p = None  # Ragged input can fail conversion before it has a shape.
+    if t is None or p is None or t.ndim != 1 or p.ndim != 1:
         problem = "labels_true and labels_pred must be 1-D"
     elif len(t) != len(p):
         problem = f"labels_true and labels_pred differ in length ({len(t)} and {len(p)})"
@@ -43,6 +48,9 @@ def _label_arrays(labels_true: ArrayLike, labels_pred: ArrayLike,
         problem = "labels_true or labels_pred holds missing values (NaN, None or inf)"
     elif _mixed or any(a.dtype == object and infer_dtype(a) in ("mixed", "mixed-integer") for a in (t, p)):
         problem = "labels_true or labels_pred mixes id types, such as int and str"
+    elif any(not (is_scalar(value) or (isinstance(value, np.ndarray) and value.ndim == 0))
+             for value in pair):
+        problem = "cluster and label must each be a scalar ID"
     elif pair and not (t == pair[0]).any():
         problem = f"labels_true has no cluster {pair[0]!r}"
     elif pair and not (p == pair[1]).any():
@@ -204,9 +212,8 @@ class MetricCeilings:
     """
 
     @staticmethod
-    def _sizes(cluster_sizes: ArrayLike, label_sizes: ArrayLike) -> tuple[np.ndarray, np.ndarray]:
-        """Both size lists as int64 arrays, after checking they are 1-D lists of
-        counts >= 0 with the same total."""
+    def _sizes(cluster_sizes: ArrayLike, label_sizes: ArrayLike) -> tuple[np.ndarray, np.ndarray, int]:
+        """Both size lists as int64 arrays and their common, exact total."""
         try:
             t = np.asarray(cluster_sizes)
             p = np.asarray(label_sizes)
@@ -216,7 +223,11 @@ class MetricCeilings:
                      for x in np.asarray(a, dtype=object).ravel()):
                 counts = False
             else:
-                counts = bool(t.ndim == p.ndim == 1 and (t >= 0).all() and (p >= 0).all())
+                max_count = np.iinfo(np.int64).max
+                counts = t.ndim == p.ndim == 1 and all(
+                    int(sizes.min(initial=0)) >= 0 and int(sizes.max(initial=0)) <= max_count
+                    for sizes in (t, p)
+                )
                 if counts:
                     t = t.astype(np.int64)
                     p = p.astype(np.int64)
@@ -224,10 +235,12 @@ class MetricCeilings:
             counts = False
         if not counts:
             raise ValueError("cluster_sizes and label_sizes must be 1-D lists of counts >= 0")
-        if t.sum() != p.sum():
+        t_total = sum(int(size) for size in t)
+        p_total = sum(int(size) for size in p)
+        if t_total != p_total:
             raise ValueError("cluster_sizes and label_sizes must count the same points, "
-                             f"got {int(t.sum())} and {int(p.sum())}")
-        return t, p
+                             f"got {t_total} and {p_total}")
+        return t, p, t_total
 
     @staticmethod
     def rk_ceiling(cluster_sizes: ArrayLike, label_sizes: ArrayLike) -> float:
@@ -246,19 +259,23 @@ class MetricCeilings:
             sizes in some order. ``0.0`` when either side has a single non-empty
             group, where R_K is 0 for every labeling.
         """
-        t, p = MetricCeilings._sizes(cluster_sizes, label_sizes)
+        t, p, total = MetricCeilings._sizes(cluster_sizes, label_sizes)
+        # Subtract each size from the exact total before rounding to floats.
+        # Otherwise a dominant group can round up to the total and lose its complement.
+        t_rest = np.array([total - int(size) for size in t], dtype=np.float64)
+        p_rest = np.array([total - int(size) for size in p], dtype=np.float64)
         t = t.astype(np.float64)
         p = p.astype(np.float64)
-        n = t.sum()
 
-        denom_sq = (n * n - (p * p).sum()) * (n * n - (t * t).sum())
+        denom_sq = np.dot(p, p_rest) * np.dot(t, t_rest)
         if denom_sq == 0:
             return 0.0
 
         # Largest numerator term each cluster/label pair can contribute if matched.
-        gain = n * np.minimum.outer(t, p) - np.outer(t, p)
+        gain = np.minimum.outer(t, p) * np.minimum.outer(t_rest, p_rest)
         row_ind, col_ind = linear_sum_assignment(-gain)
-        return float(gain[row_ind, col_ind].sum() / np.sqrt(denom_sq))
+        score = float(gain[row_ind, col_ind].sum() / np.sqrt(denom_sq))
+        return min(score, 1.0)
 
     @staticmethod
     def ari_bound(cluster_sizes: ArrayLike, label_sizes: ArrayLike) -> float:
@@ -287,10 +304,10 @@ class MetricCeilings:
         float
             At most ``1.0``. No labeling with these sizes scores above it.
         """
-        t, p = MetricCeilings._sizes(cluster_sizes, label_sizes)
+        t, p, total = MetricCeilings._sizes(cluster_sizes, label_sizes)
         a = sum(comb(int(x), 2) for x in t)
         b = sum(comb(int(x), 2) for x in p)
-        pairs = comb(int(t.sum()), 2)
+        pairs = comb(total, 2)
 
         # Hubert-Arabie with min(A, B) shared pairs, multiplied through by P so the
         # arithmetic stays in exact integers until the final division.

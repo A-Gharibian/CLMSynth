@@ -72,7 +72,9 @@ def _explain(text):
 def _read(prompt, default) -> str:
     suffix = f" [{default}]" if default not in (None, "") else ""
     raw = input(f"  {prompt}{suffix}: ").strip()
-    return raw if raw else ("" if default is None else str(default))
+    if raw:
+        return raw
+    return "" if default is None else str(default)
 
 
 def ask_str(prompt, default=None, explain=None) -> str:

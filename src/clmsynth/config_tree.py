@@ -124,16 +124,18 @@ _TREE: Final = (
             applies_when=lambda clm: clm.get("matching_mode") != "random"),
     Setting("clm_label.centroid_dependence.favors", "core", choices=("core", "boundary"),
             invalid_code=129,
-            applies_when=lambda clm: bool((clm.get("centroid_dependence") or {})
-                                          .get("enabled"))),
+            applies_when=lambda clm: (
+                isinstance(cd := clm.get("centroid_dependence"), Mapping)
+                and bool(cd.get("enabled")))),
     Setting("clm_label.centroid_dependence.profile", "linear",
             choices=("linear", "exponential", "step"), invalid_code=110,
             applies_when=_profile_read),
     Setting("clm_label.centroid_dependence.steepness", 3.0, lo=0, invalid_code=141,
-            applies_when=lambda clm: _profile_read(clm) and (
-                (clm.get("centroid_dependence") or {}).get(
-                    "profile", default("clm_label.centroid_dependence.profile"))
-                == "exponential")),
+            applies_when=lambda clm: (
+                isinstance(cd := clm.get("centroid_dependence"), Mapping)
+                and _profile_read(clm)
+                and cd.get("profile", default("clm_label.centroid_dependence.profile")) == "exponential"
+            )),
     Setting("clm_label.feature_dependence.favors", "high", choices=("high", "low", "value"),
             invalid_code=141),
     Setting("clm_label.feature_dependence.profile", "linear", choices=("linear", "step"),

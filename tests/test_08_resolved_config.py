@@ -315,6 +315,14 @@ def test_a_setting_s_record_says_when_it_applies():
     assert not applies(profile, {})
 
 
+def test_centroid_settings_do_not_apply_to_malformed_blocks():
+    favors = "clm_label.centroid_dependence.favors"
+    steepness = "clm_label.centroid_dependence.steepness"
+    assert not applies(favors, {"centroid_dependence": [1]})
+    assert not applies(steepness, {"centroid_dependence": "x",
+                                   "competing_noise": [{"favors": "core"}]})
+
+
 def test_the_search_defaults_are_the_engines(caplog):
     """A target above the size ceiling never converges, and [CLM-306] then
     reports the max_iter and tolerance the engine used."""

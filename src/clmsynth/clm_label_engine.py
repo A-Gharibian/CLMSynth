@@ -222,7 +222,10 @@ def _validate_dataset_input(cluster_labels: np.ndarray | pd.Series | Sequence[in
     """[CLM-133] guard: one integer cluster id and, when given, one feature row
     per point.
     """
-    ids = np.asarray(cluster_labels)
+    try:
+        ids = np.asarray(cluster_labels)
+    except ValueError:
+        raise clm_error(133, problem="cluster_labels must be 1-D") from None
     if ids.ndim != 1:
         raise clm_error(133, problem=f"cluster_labels must be 1-D, got shape {ids.shape}")
     missing = int(np.sum(pd.isna(ids) | pd.Series(ids).isin([np.inf, -np.inf]).to_numpy()))
@@ -794,7 +797,7 @@ def _run_allocation_pipeline(cluster_labels, coords, cfg, rules, cluster_ids,
     out = np.full(len(cluster_labels), -1, dtype=int)
     cursor = 0
     for k in cluster_ids:
-        idx = np.where(cluster_labels == k)[0]
+        idx = np.nonzero(cluster_labels == k)[0]
         n_here = remaining_capacity[k]
         this_spill = spillover_pool[cursor: cursor + n_here]
         cursor += n_here

@@ -21,6 +21,7 @@ import re
 from collections import Counter
 from collections.abc import Iterable
 from collections.abc import Set as AbstractSet
+from itertools import chain
 from pathlib import Path
 from typing import Any, Final
 
@@ -62,18 +63,26 @@ MIN_CLUSTER_SIZE = 3
 # Where the CSVs are read from when byoc_suite.input_dir is absent or empty.
 DEFAULT_INPUT_DIR: Final = "INPUT"
 
-def _raw_header(path: Path) -> list[str]:
-    """The header exactly as written, before pandas renames duplicates.
-
-    `read_csv` renames duplicate columns (e.g. `f1` to `f1.1`). Use `csv.reader`
-    to preserve duplicates and handle quoted commas. Skip a leading BOM and blank
-    lines before the header, matching `read_csv`.
-    """
+def _csv_layout(path: Path) -> tuple[list[str], int]:
+    """The original header and first data record's field count (0 if absent)."""
+    with open(path, newline="", encoding="utf-8-sig") as fh:
+        # Skip blank physical lines before the header starts. Once it starts,
+        # csv.reader preserves quoted whitespace, multiline fields and duplicates.
+        leading_blank_lines = 0
+        for line in fh:
+            if line.strip(" \t\r\n"):
+                header = next(csv.reader(chain((line,), fh)))
+                break
+            leading_blank_lines += 1
+        else:
+            return [], 0
+    # Start at the file boundary so pandas strips a BOM only there. Skip the
+    # leading blank records and the whole header, including any quoted newlines.
     try:
-        with open(path, newline="", encoding="utf-8-sig") as fh:
-            return next((row for row in csv.reader(fh) if row), [])
-    except OSError:
-        return []
+        width = pd.read_csv(path, header=None, skiprows=leading_blank_lines + 1, nrows=1).shape[1]
+    except pd.errors.EmptyDataError:
+        width = 0
+    return header, width
 
 
 def _tags_as_written(path: Path, tags: list[str]) -> pd.DataFrame:
@@ -264,16 +273,19 @@ def fetch_byoc_data(
         return None
 
     try:
+        header, first_width = _csv_layout(path)
+    except (OSError, csv.Error, ValueError) as e:
+        log.error(f"byoc: failed to read the header or first data row of '{path}': {e}")
+        return None
+    if first_width > len(header):
+        log.error(f"byoc: the first data row of '{path.name}' has more fields than its header "
+                  f"({first_width} versus {len(header)}). This would shift values into the "
+                  "wrong columns. Remove the extra fields or name them in the header.")
+        return None
+    try:
         df = pd.read_csv(path)
     except Exception as e:
         log.error(f"byoc: failed to read '{path}': {e}")
-        return None
-    if not isinstance(df.index, pd.RangeIndex):
-        # pandas does this only when every row has more fields than the header.
-        log.error(f"byoc: every row of '{path.name}' has more fields than its header: the "
-                  "first column would be read as row names and each column would take the "
-                  "values of the next. Remove the extra field from the rows, or name it in "
-                  "the header.")
         return None
 
     if cluster_column not in df.columns:
@@ -284,11 +296,6 @@ def fetch_byoc_data(
     # Every requirement is checked in one pass, so a file with several problems
     # reports all of them rather than one per attempt.
     tags = as_tag_columns(tag_columns)
-    try:
-        header = _raw_header(path)
-    except csv.Error as e:           # such as a header cell past the csv module's size limit
-        log.error(f"byoc: failed to read the header of '{path}': {e}")
-        return None
     problems = validate_import(df, header, cluster_column, tags)
     if problems:
         log.error(f"byoc: '{path.name}' is not a usable import, {len(problems)} problem(s):")
@@ -348,16 +355,15 @@ def _has_dataset(battery: str, dataset: str, input_dir: str | None = None,
 def _cluster_ids(battery: str, dataset: str, input_dir: str | None = None,
                  cluster_column: str | None = None, **kwargs: Any) -> list[int] | None:
     """
-    Returns the cluster ids, or None when the file cannot be read, its rows are
-    longer than its header, or its ids are not integers, which the import refuses
-    ([CLM-133]).
+    Returns the cluster ids, or None if the file cannot be read, the first data
+    record is wider than the header, or the ids are not integers ([CLM-133]).
     """
     if not isinstance(cluster_column, str):
         return None                  # fetch_byoc_data rejects a bad cluster_column itself
     path = Path(input_dir or DEFAULT_INPUT_DIR) / f"{dataset}.csv"
     try:
-        # pandas tells rows longer than the header from the first one.
-        if not isinstance(pd.read_csv(path, nrows=1).index, pd.RangeIndex):
+        header, first_width = _csv_layout(path)
+        if first_width > len(header):
             return None
         column = pd.read_csv(path, usecols=[cluster_column])[cluster_column]
     except Exception:

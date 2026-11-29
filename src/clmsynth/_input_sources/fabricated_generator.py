@@ -80,7 +80,11 @@ def generate_synthetic_data(
             log.info("Applying perfect separation ground truth to categorical labels...")
             # Perfect separation: class is the Feature_1 percentile bin, so a
             # clustering algorithm recovers a 1:1 label/cluster match.
-            percentiles = pd.qcut(scaled_df['Feature_1'], q=len(labels), labels=labels)
+            percentiles: pd.Categorical[Any] | pd.Series[Any]
+            if n_samples == 1:
+                percentiles = pd.Categorical.from_codes([0], categories=labels, ordered=True)
+            else:
+                percentiles = pd.qcut(scaled_df['Feature_1'], q=len(labels), labels=labels)
             cat_series = pd.Series(percentiles, name=clustering_config.get("target_label", "Cohort_Class"))
         else:
             # A stream of its own from the seed, not the features' stream.

@@ -15,7 +15,7 @@ import pandas as pd
 import pytest
 
 from clmsynth import run_pipeline
-from clmsynth.byoc_source import fetch_byoc_data, validate_import
+from clmsynth.byoc_source import SOURCE, fetch_byoc_data, validate_import
 from clmsynth.clm_label_engine import generate_clm_labels, resolve_label_counts
 from clmsynth.labeling import build_context
 
@@ -722,6 +722,79 @@ def test_byoc_duplicate_column_names_are_rejected(tmp_path, caplog, start):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize(("start", "step"), [(0, 1), (5, 3)], ids=["default-index", "offset-index"])
+def test_byoc_refuses_a_first_data_record_wider_than_the_header(tmp_path, caplog, start, step):
+    rows = "".join(f"{start + i * step},{i + 10},{i // 3},{1 - i // 3}\n" for i in range(6))
+    (tmp_path / "wide.csv").write_text(f"f1,f2,cluster\n \t\n{rows}", encoding="utf-8")
+
+    result = fetch_byoc_data(
+        dataset_name="wide", input_dir=str(tmp_path), cluster_column="cluster"
+    )
+    assert result is None
+    assert "more fields than" in caplog.text
+    assert SOURCE.cluster_ids is not None
+    assert SOURCE.cluster_ids(
+        "local", "wide", input_dir=str(tmp_path), cluster_column="cluster"
+    ) is None
+
+
+def test_byoc_refuses_overwide_first_data_record_with_embedded_bom(tmp_path, caplog):
+    # A BOM here is part of a data field. Treating it as a file prefix would
+    # make the first two fields look like one quoted field to the width check.
+    rows = '\ufeff"a,b",10,0\n' + "".join(f"word,site,{10 + i},{i // 3}\n" for i in range(1, 6))
+    (tmp_path / "embedded_bom.csv").write_text(f"tag,f1,cluster\n{rows}", encoding="utf-8")
+
+    result = fetch_byoc_data(
+        dataset_name="embedded_bom", input_dir=str(tmp_path), cluster_column="cluster",
+        tag_columns=["tag"],
+    )
+    assert result is None
+    assert "more fields than" in caplog.text
+    assert SOURCE.cluster_ids is not None
+    assert SOURCE.cluster_ids(
+        "local", "embedded_bom", input_dir=str(tmp_path), cluster_column="cluster"
+    ) is None
+
+
+@pytest.mark.parametrize("tag", ["north,\n \nwest", "x" * 131_073], ids=["multiline-tag", "long-tag"])
+def test_byoc_skips_blank_lines_outside_quoted_records(tmp_path, tag):
+    feature = "f1,\n \ncoordinate"
+    rows = f'1,"{tag}",0\n2,south,0\n3,south,0\n4,south,1\n5,south,1\n6,south,1\n'
+    (tmp_path / "blank_lines.csv").write_text(
+        f'\ufeff   \n\t\n"{feature}",tag,cluster\n \t\n{rows}', encoding="utf-8", newline=""
+    )
+
+    result = fetch_byoc_data(
+        dataset_name="blank_lines", input_dir=str(tmp_path), cluster_column="cluster",
+        tag_columns=["tag"],
+    )
+    assert result is not None
+    assert result[feature].tolist() == [1, 2, 3, 4, 5, 6]
+    assert result["GroundTruth_labels0"].tolist() == [0, 0, 0, 1, 1, 1]
+    assert build_context("byoc", "local", "blank_lines", result).to_dataframe()["tag"].iat[0] == tag
+    assert SOURCE.cluster_ids is not None
+    assert SOURCE.cluster_ids(
+        "local", "blank_lines", input_dir=str(tmp_path), cluster_column="cluster"
+    ) == [0, 1]
+
+
+@pytest.mark.parametrize(
+    ("header", "row", "cluster_column", "unnamed"),
+    [('"   "', "0", "   ", [1]), (",,", "1,2,0", "Unnamed: 2", [1, 2, 3])],
+    ids=["quoted-whitespace", "delimiters-only"],
+)
+def test_byoc_checks_unnamed_header_cells_in_nonblank_records(
+    tmp_path, caplog, header, row, cluster_column, unnamed
+):
+    (tmp_path / "unnamed.csv").write_text(f"{header}\n{row}\n", encoding="utf-8")
+
+    result = fetch_byoc_data(
+        dataset_name="unnamed", input_dir=str(tmp_path), cluster_column=cluster_column
+    )
+    assert result is None
+    assert f"header cell(s) {unnamed} have no name" in caplog.text
+
+
 @pytest.mark.parametrize(
     "frame,expect",
     [
@@ -1071,10 +1144,11 @@ def test_config_value_with_trailing_space_is_rejected():
         (CLUSTERS, COORDS[:900], "coords has 900 rows"),
         (CLUSTERS[:, None], COORDS, "cluster_labels must be 1-D, got shape (1000, 1)"),
         (np.column_stack([CLUSTERS, CLUSTERS]), COORDS, "cluster_labels must be 1-D"),
+        ([0, [1, 2], 1], None, "cluster_labels must be 1-D"),
         (CLUSTERS, np.float64(1.0), "coords has no rows"),
     ],
     ids=["nan-ids", "inf-ids", "mixed-list", "string-ids", "float-ids", "bool-in-list",
-         "short-coords", "ids-in-one-column", "ids-in-two-columns", "scalar-coords"],
+         "short-coords", "ids-in-one-column", "ids-in-two-columns", "ragged-ids", "scalar-coords"],
 )
 @pytest.mark.parametrize("mode", ["random", "custom"])
 def test_unusable_dataset_input_is_refused(cluster_labels, coords, problem, mode):

@@ -137,6 +137,12 @@ def _fetch_fabricated_data(
                   f"more, got {n_samples!r}.")
         return None
     n_samples = int(n_samples)
+    config = preset["config_dict"]
+    clustering = config.get("ground_truths", {}).get("class_clustering", {})
+    if n_samples == 1 and clustering.get("enforce_perfect_separation", False):
+        log.error(f"fabricated_data_suite.n_samples = 1 is too few points for the "
+                  f"preset '{dataset_name}'. Its quantile-based clusters need at least 2 points.")
+        return None
     log.info(f"Generating offline fabricated_data dataset '{dataset_name}' (n={n_samples}, seed={seed})...")
 
     try:
@@ -144,7 +150,7 @@ def _fetch_fabricated_data(
             n_samples=n_samples,
             output_file=None,
             seed=seed,
-            config_dict=preset["config_dict"],
+            config_dict=config,
         )
     except ValueError as e:
         log.error(f"fabricated_data_suite.n_samples = {n_samples} is too few points for the "

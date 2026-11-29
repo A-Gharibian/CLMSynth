@@ -22,11 +22,13 @@ REPO = next(p for p in pathlib.Path(__file__).resolve().parents
 CONDA_NAMES = {"matplotlib": "matplotlib-base"}
 # A conda recipe disagreement is a warning up to this version and an error after it.
 CONDA_WARN_THROUGH = (0, 7, 9)
+# Shown in place of a value a file does not declare.
+ABSENT = "(absent)"
 
 def _capture(pattern: str, text: str, flags: int = 0) -> str:
     """sentinel"""
     m = re.search(pattern, text, flags)
-    return m.group(1) if m else "(absent)"
+    return m.group(1) if m else ABSENT
 
 
 def read_yaml(text: str) -> Any:
@@ -60,7 +62,7 @@ def _requirements(specs: list[str]) -> dict[str, str]:
     """conda-forge name -> version constraint without spaces, from PyPI or conda specs."""
     out = {}
     for spec in specs:
-        m = re.match(r"\s*([A-Za-z0-9][\w.-]*)\s*(.*)$", spec)
+        m = re.match(r"\s*([A-Za-z0-9][\w.-]*)\s*(.*)", spec)
         if m:
             name = re.sub(r"[-_.]+", "-", m.group(1)).lower()
             out[CONDA_NAMES.get(name, name)] = m.group(2).replace(" ", "")
@@ -73,11 +75,11 @@ def recipe_faults(text: str) -> tuple[str, list[str]]:
     pyproject = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
     project = pyproject["project"]
     recipe = read_recipe(text)
-    pinned = (recipe.get("context.version") or recipe.get("package.version") or ["(absent)"])[0]
+    pinned = (recipe.get("context.version") or recipe.get("package.version") or [ABSENT])[0]
     faults = []
 
     def says(key: str) -> str:
-        return ", ".join(recipe.get(key, [])) or "(absent)"
+        return ", ".join(recipe.get(key, [])) or ABSENT
 
     urls = project.get("urls", {})
     python_min = re.search(r">=\s*([\d.]+)", project.get("requires-python", ""))
@@ -106,7 +108,7 @@ def recipe_faults(text: str) -> tuple[str, list[str]]:
         for name, spec in want_reqs.items():
             if have_reqs.get(name) != spec:
                 faults.append(f"{key} {name}: pyproject says {spec!r}, "
-                              f"the recipe says {have_reqs.get(name, '(absent)')!r}")
+                              f"the recipe says {have_reqs.get(name, ABSENT)!r}")
         for name in sorted(have_reqs.keys() - want_reqs.keys() - {"python", "pip"}):
             faults.append(f"{key} {name}: not {what} in pyproject")
 
@@ -118,8 +120,8 @@ def recipe_faults(text: str) -> tuple[str, list[str]]:
     for name in sorted(scripts.keys() | entry_points.keys()):
         if scripts.get(name) != entry_points.get(name):
             faults.append(f"entry point {name}: pyproject says "
-                          f"{scripts.get(name, '(absent)')!r}, "
-                          f"the recipe says {entry_points.get(name, '(absent)')!r}")
+                          f"{scripts.get(name, ABSENT)!r}, "
+                          f"the recipe says {entry_points.get(name, ABSENT)!r}")
 
     for module in recipe.get("tests.python.imports", []):
         path = REPO / "src" / module.replace(".", "/")
@@ -132,6 +134,7 @@ def collect() -> tuple[Any, ...]:
     """version, version declarations, dates, changelog date, faults, doi."""
     project = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     version = project["version"]
+    beta_snapshot = version.endswith("-beta")
     found = {"pyproject.toml": version}
 
     init = (REPO / "src/clmsynth/__init__.py").read_text(encoding="utf-8")
@@ -140,13 +143,15 @@ def collect() -> tuple[Any, ...]:
     # Read as fields, not grepped: a quoted value ('2026-09-17') or a DOI under
     # `identifiers` is the same fact as its plain or top-level form.
     cff = read_yaml((REPO / "CITATION.cff").read_text(encoding="utf-8"))
-    found["CITATION.cff"] = cff.get("version", "(absent)")
+    found["CITATION.cff"] = cff.get("version", ABSENT)
 
     codemeta = json.loads((REPO / "codemeta.json").read_text(encoding="utf-8"))
-    found["codemeta.json"] = codemeta.get("version", "(absent)")
-    found["codemeta.json softwareVersion"] = codemeta.get("softwareVersion", "(absent)")
-    tag = re.search(r"/v([^/]+)\.tar\.gz$", codemeta.get("downloadUrl", ""))
-    found["codemeta.json downloadUrl"] = tag.group(1) if tag else "(unparsable)"
+    found["codemeta.json"] = codemeta.get("version", ABSENT)
+    found["codemeta.json softwareVersion"] = codemeta.get("softwareVersion", ABSENT)
+    download_url = codemeta.get("downloadUrl", "")
+    if download_url or not beta_snapshot:
+        tag = re.search(r"/v([^/]+)\.tar\.gz$", download_url)
+        found["codemeta.json downloadUrl"] = tag.group(1) if tag else "(unparsable)"
 
     # codemeta.softwareRequirements restates pyproject.
     declared = {}
@@ -158,8 +163,8 @@ def collect() -> tuple[Any, ...]:
     # preferred-citation.doi is the article's, never the software's.
     cff_dois = [i.get("value") for i in cff.get("identifiers") or []
                 if isinstance(i, dict) and i.get("type") == "doi"]
-    cff_doi = str(cff_dois[0] if cff_dois else cff.get("doi", "(absent)"))
-    cm_doi = codemeta.get("identifier", "(absent)")
+    cff_doi = str(cff_dois[0] if cff_dois else cff.get("doi", ABSENT))
+    cm_doi = codemeta.get("identifier", ABSENT)
     doi_faults = []
     if cff_doi != cm_doi:
         doi_faults.append(f"CITATION.cff declares {cff_doi}, codemeta.json declares {cm_doi}")
@@ -175,11 +180,13 @@ def collect() -> tuple[Any, ...]:
         elif declared[name] != want:
             dep_faults.append(f"{name}: pyproject says {want!r}, codemeta says {declared[name]!r}")
 
-    for tex in sorted((REPO / "docs").rglob("*.tex")):
-        head = tex.read_text(encoding="utf-8", errors="replace")[:2000]
-        m = re.search(r"^%\s*!CLMSynth-version\s*=\s*(\S+)", head, re.M)
-        if m:
-            found[tex.name] = m.group(1)
+    # The GitHub-only beta snapshot keeps the manuals at their last published version.
+    if not beta_snapshot:
+        for tex in sorted((REPO / "docs").rglob("*.tex")):
+            head = tex.read_text(encoding="utf-8", errors="replace")[:2000]
+            m = re.search(r"^%\s*!CLMSynth-version\s*=\s*(\S+)", head, re.M)
+            if m:
+                found[tex.name] = m.group(1)
 
     changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
     dated = re.search(rf"^##\s*\[{re.escape(version)}\]\s*[-—]\s*(\S+)", changelog, re.M)
@@ -188,8 +195,8 @@ def collect() -> tuple[Any, ...]:
     if dated:
         dates = {
             # Text either way: quoted or not, the date reads as written.
-            "CITATION.cff date-released": cff.get("date-released", "(absent)"),
-            "codemeta.json dateModified": codemeta.get("dateModified", "(absent)"),
+            "CITATION.cff date-released": cff.get("date-released", ABSENT),
+            "codemeta.json dateModified": codemeta.get("dateModified", ABSENT),
         }
     return (
         version,
