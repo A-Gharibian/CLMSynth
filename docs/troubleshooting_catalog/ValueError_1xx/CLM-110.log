@@ -1,7 +1,7 @@
 $ python -m clmsynth ValueError_1xx/CLM-110.yaml --no-viz
 # exit code: 2
 
-INFO - Starting Test Data Orchestrator...
+INFO - Starting CLMSynth run.
 INFO - Output directory: '{catalog}/_scratch/CLM-110'.
 INFO - Run {run} from config '{catalog}/ValueError_1xx/CLM-110.yaml'.
 INFO - Plot rendering is off: png/ stays empty and matplotlib is never imported.

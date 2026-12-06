@@ -42,12 +42,12 @@ CLUSTBENCH_METADATA: Final[Mapping[str, Mapping[str, str]]] = {
     },
     "sipu": {
         "description": "SIPU datasets (Fränti & Sieranoja)."
-                       "Features varying densities, high dimensions, and large cluster numbers.",
+                       " Features varying densities, high dimensions, and large cluster numbers.",
         "examples": "a1, s1, unbalance, birch1"
     },
     "fcps": {
         "description": "Fundamental Clustering Problem Suite (A. Ultsch)."
-                       "Classic 2D/3D datasets with distinct geometric challenges.",
+                       " Classic 2D/3D datasets with distinct geometric challenges.",
         "examples": "atom, chainlink, hepta, lsun"
     },
     "graves": {
@@ -212,12 +212,16 @@ def _stopped_note(stopped: bool) -> str:
     return " Stopped at the time-out: no later labeling was asked for." if stopped else ""
 
 
+def _dataset_url(base_url: str, dataset_group: str, dataset_name: str) -> str:
+    return f"{base_url.rstrip('/')}/{dataset_group}/{dataset_name}"
+
+
 def _labelings(dataset_group: str, dataset_name: str, base_url: str,
                max_labelings: int = 10) -> tuple[dict[str, np.ndarray], list[str], bool]:
     """The labelings fetch_clustbench_labelings returns, those that failed to download
     (other than at the first 404), and whether it stopped at a time-out. Logs only a
     missing labels0."""
-    target_path = f"{base_url}/{dataset_group}/{dataset_name}"
+    target_path = _dataset_url(base_url, dataset_group, dataset_name)
     labeling: dict[str, np.ndarray] = {}
     failed: list[str] = []
     stopped = False
@@ -248,14 +252,13 @@ def fetch_clustbench_data(
         dataset_name: str = "smile",
         base_url: str = "https://github.com/gagolews/clustering-data-v1/raw/v1.1.0"
 ) -> pd.DataFrame | None:
-    """Fetches one Gagolewski benchmark dataset (features + all usable
-    labeling) into the standard fetcher frame; None on failure, a labeling that
-    fails to download included."""
+    """Fetch features and all reference labelings. Return None if any fetch
+    fails or a labeling does not supply one label per feature row."""
     if dataset_group not in CLUSTBENCH_METADATA:
         log.warning(f"Battery '{dataset_group}' is not in the recommended list, but attempting to fetch anyway.")
 
     log.info(f"Fetching external clustering dataset: {dataset_group}/{dataset_name}...")
-    target_path = f"{base_url}/{dataset_group}/{dataset_name}"
+    target_path = _dataset_url(base_url, dataset_group, dataset_name)
 
     try:
         data = _loadtxt_url(f"{target_path}.data.gz", ndmin=2)
@@ -274,13 +277,12 @@ def fetch_clustbench_data(
     def fits(labels: np.ndarray) -> bool:
         return labels.ndim == 1 and len(labels) == len(data)
 
-    dropped = [f"{n} ({len(labels)} values)" if labels.ndim == 1 else f"{n} (shape {labels.shape})"
-               for n, labels in labeling.items() if not fits(labels)]
-    if dropped:
-        log.warning(f"{dataset_group}/{dataset_name}: dropped {', '.join(dropped)}, since the "
-                    f"data has {len(data)} rows, one label each; continuing with "
-                    f"{len(labeling) - len(dropped)} labeling(s).")
-    labeling = {n: labels for n, labels in labeling.items() if fits(labels)}
+    malformed = [f"{name} (shape {labels.shape})"
+                 for name, labels in labeling.items() if not fits(labels)]
+    if malformed:
+        log.error(f"Skipping {dataset_group}/{dataset_name}: expected one label per data row "
+                  f"({len(data)} rows) in {', '.join(malformed)}.")
+        return None
     if "labels0" not in labeling:
         log.error(f"No usable labels0 for {dataset_group}/{dataset_name}.")
         return None

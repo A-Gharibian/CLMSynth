@@ -117,6 +117,43 @@ def test_wizard_rejects_num_classes_above_the_engine_cap(stdin):
     assert not stdin
 
 
+def test_dirichlet_prompt_applies_the_class_count_margin(stdin):
+    quotient = np.finfo(float).max / 4
+    limit = quotient * (1 - 1e-14)
+    stdin.extend(["4", "random", "unbalanced", "no", "dirichlet", str(quotient), str(limit)])
+    clm = wizard.build_clm()
+    assert not stdin
+    assert clm["skew_params"]["alpha"] == limit
+    clusters, coords = geometry([20] * 4)
+    assert len(generate_clm_labels(clusters, coords, clm, rng=42)) == len(clusters)
+
+
+@pytest.mark.parametrize("first,remaining,labels", [
+    ("0.8", 0.2, ""),
+    ("1e-17", 0.9999999999999999, "0,2"),
+])
+def test_spillover_and_noise_prompts_export_valid_settings(stdin, tmp_path, first, remaining, labels):
+    stdin.extend([
+        "3", "single", "balanced", "no", "0", "0", "concentrated", labels,
+        "yes", "1", "1", first, "random",
+        "yes", "2", "0", "", "random",       # another cluster has its full share
+        "yes", "1", "2", "1", "", "random",  # 1 is too large, Enter uses the remainder
+        "no", "no", "no",
+    ])
+    clm = wizard.build_clm()
+    assert not stdin
+    path = str(tmp_path / "noise.json")
+    wizard._save_config({"label_generation": {"clm_label": clm}}, path)
+    saved = load_config(path)["label_generation"]["clm_label"]
+    if labels:
+        assert saved["concentrated_labels"] == [0, 2]
+    else:
+        assert "concentrated_labels" not in saved
+    assert [entry["share"] for entry in saved["competing_noise"]] == [float(first), 1.0, remaining]
+    clusters, coords = geometry([40] * 3)
+    assert len(generate_clm_labels(clusters, coords, saved, rng=42)) == len(clusters)
+
+
 @pytest.mark.parametrize(("key", "bad", "valid"), [
     pytest.param("label_generation.seed", "-1", 0, id="negative-label-seed"),
     pytest.param("registry_suite.seed", "-1", 0, id="negative-source-seed"),

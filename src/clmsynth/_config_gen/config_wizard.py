@@ -21,7 +21,7 @@ from .._utils.compat import import_optional_dependency, is_installed
 from .._utils.write_files import resolved_for_report as _resolved_or_raw
 from .._utils.write_files import write_text_atomic
 from ..byoc_source import DEFAULT_INPUT_DIR
-from ..config_tree import applies
+from ..config_tree import _max_dirichlet_alpha, applies
 from ..dataset_sources import SOURCE_DATASETS, SOURCE_METADATA, SOURCES, is_heavy
 from .questions import SCHEMA
 
@@ -195,11 +195,13 @@ def ask_cluster_id(prompt, explain=None):
         explain = None
 
 
-def ask_ints(prompt, explain=None, minv=None, maxv=None) -> list[int]:
+def ask_ints(prompt, explain=None, minv=None, maxv=None, allow_empty=False) -> list[int]:
     """Asks for a comma-separated list of whole numbers (e.g. label ids)."""
     _explain(explain)
     while True:
         raw = input(f"  {prompt} (comma-separated): ").strip()
+        if allow_empty and not raw:
+            return []
         try:
             vals = [int(x) for x in raw.split(",") if x.strip()]
         except ValueError:
@@ -293,7 +295,7 @@ def ask_from(key, **override):
         return ask_choice(prompt, q.choices, default, explain=explain)
     if q.kind == "int_list":
         return ask_ints(prompt, explain=explain, minv=override.get("minv", q.lo),
-                        maxv=override.get("maxv", q.hi))
+                        maxv=override.get("maxv", q.hi), allow_empty=override.get("allow_empty", False))
     if q.kind == "float_list":
         return ask_floats(prompt, explain=explain)
     if q.kind == "str_list":
@@ -558,18 +560,29 @@ def build_clm(known_k=None) -> dict[str, Any]:
                 print(f"\n  Note: with '{rule}' your proportions are not met exactly;\n"
                       "   only 'proportional_to_marginal' keeps the label sizes you gave.")
             if clm["spillover_rule"] == "concentrated":
-                clm["concentrated_labels"] = ask_from(
-                    "clm_label.concentrated_labels", minv=0, maxv=clm["num_classes"] - 1)
+                labels = ask_from("clm_label.concentrated_labels", maxv=M - 1, allow_empty=True)
+                if labels:
+                    clm["concentrated_labels"] = labels
 
     if mode in ("single", "custom") and ask_from("clm_label.competing_noise._enabled"):
         entries: list[dict[str, Any]] = []
+        used: dict[int, Fraction] = {}
         while True:
             print(f"\n  Competing-noise entry {len(entries) + 1}:")
             cluster, label = _ask_noise_pair(clm, entries, M)
+            total = used.get(cluster, Fraction(0))
+            remaining = 1 - total
+            limit = float(remaining)
+            # The engine sums the decimal spellings. Rounding the remaining
+            # fraction to float can produce a decimal just above the exact limit.
+            if Fraction(str(limit)) > remaining:
+                limit = math.nextafter(limit, 0.0)
+            share = ask_from("clm_label.competing_noise.share", hi=limit, default=limit)
+            used[cluster] = total + Fraction(str(share))
             entries.append({
                 "cluster": cluster,
                 "label": label,
-                "share": ask_from("clm_label.competing_noise.share"),
+                "share": share,
                 "favors": ask_from("clm_label.competing_noise.favors"),
             })
             if not ask_from("clm_label.competing_noise._add_another"):
@@ -617,7 +630,8 @@ def _add_balance(clm, M):
     clm["skew_rule"] = ask_from("clm_label.skew_rule")
     # The skew_params questions whose visible_when says the run reads them, in the
     # catalog's order; dominant_index is capped by the label count.
-    limits = {"clm_label.skew_params.dominant_index": {"maxv": M - 1}}
+    limits = {"clm_label.skew_params.dominant_index": {"maxv": M - 1},
+              "clm_label.skew_params.alpha": {"hi": _max_dirichlet_alpha(M)}}
     clm["skew_params"] = {key.rpartition(".")[2]: ask_from(key, **limits.get(key, {}))
                           for key, question in SCHEMA.items()
                           if key.startswith("clm_label.skew_params.")
@@ -738,8 +752,8 @@ def _run() -> None:
     print("  CLMSynth, User-Friendly Configuration Generator")
     print("=" * 62)
     print("\n  What this does: your data already has CLUSTERS. This tool adds a SECOND")
-    print("  label on top and lets you dial how strongly it agrees with those clusters")
-    print(" , from an exact copy (score MCC = 1.0) down to no relationship (MCC ~ 0).")
+    print("  label on top and lets you dial how strongly it agrees with those clusters,")
+    print("  from an exact copy (score MCC = 1.0) down to no relationship (MCC ~ 0).")
     print("  You choose how many labels, how big each is, and where they sit.")
     print("\n  Press Enter to accept the [default] shown in brackets.")
 

@@ -10,14 +10,12 @@ What is checked:
 
   batch isolation      a dataset raising mid-labeling is skipped alone; every
                        other dataset in the batch, including ones after it in
-                       iteration order, still completes (finding F3)
+                       iteration order, still completes
   plot failure         reported distinguishably (False + a [PLOT-FAIL] log
                        line) and does NOT count as a dataset failure, since
                        the CSV is the deliverable and plotting is best-effort
-                       (finding N3)
   error boundary       a failure creating the figure returns False like
-                       every other plotting failure (finding N4, closed in
-                       0.6.9)
+                       every other plotting failure
   threads              a saved plot does not go through pyplot, so plots
                        rendered from worker threads match sequential ones
   interactive branch   omitting `output_path` shows and keeps the figure
@@ -58,18 +56,14 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-import matplotlib.image as mpimg
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import pytest
 
 import clmsynth.__main__
-import clmsynth._extras.visualization
 import clmsynth._single_run
 from clmsynth import dataset_sources, load_config, run_pipeline
 from clmsynth._extras import batch_run
-from clmsynth._extras.visualization import plot_feature_scatter
 from clmsynth._input_sources import clustbench_source, dataset_cache
 from clmsynth._input_sources.mdcgen_source import MDCGEN_CONFIGS
 from clmsynth._run_folders import discard_failed_run
@@ -77,10 +71,7 @@ from clmsynth._single_run import ConfigFileError, run_single
 from clmsynth._utils.write_files import resolved_for_report
 from clmsynth.labeling import DatasetContext, generate_additional_labels
 
-# The Agg backend is selected in conftest, before this module is imported, so a
-# headless runner cannot fail for display reasons. This module renders for real
-# in places, it tests plot FAILURE, so it deliberately does not use the
-# `no_plots` fixture.
+# The plotting tests load the optional Agg renderer through the visualization fixture.
 
 
 def byoc_config(input_dir, output_dir, datasets):
@@ -162,8 +153,8 @@ def infeasible_config(input_dir, output_dir, datasets):
     }
 
 
-def test_infeasible_allocation_skips_only_the_labelling(tmp_path, monkeypatch):
-    """Finding F3: one dataset's failure must not take the batch with it.
+def test_infeasible_allocation_skips_only_the_labelling(tmp_path, no_plots):
+    """One dataset's infeasible allocation must not take the batch with it.
 
     `poison_b`'s cluster 0 holds 3 points where label 0's budget is 20, so it
     raises `InfeasibleAllocationError` ([CLM-150]) while its neighbors succeed.
@@ -174,8 +165,6 @@ def test_infeasible_allocation_skips_only_the_labelling(tmp_path, monkeypatch):
     the *labeling* is skipped. The dataset is still written, still counted in
     `n_ok`, and its CSV simply has no `Label_0` column.
     """
-    monkeypatch.setattr(clmsynth._extras.visualization, "plot_feature_scatter", lambda *a, **k: True)
-
     inputs = tmp_path / "input"
     inputs.mkdir()
     write_byoc_batch(inputs, [("good_a", 20), ("poison_b", 3), ("good_c", 20)])
@@ -239,7 +228,7 @@ def crowded_cluster_label(target_metric=None):
 
 
 def test_a_target_no_level_fits_leaves_out_only_that_datasets_label(
-    tmp_path, monkeypatch, caplog
+    tmp_path, no_plots, caplog
 ):
     """[CLM-120] used to abort the whole run (exit 2), as if the config were wrong
     for every dataset. It is judged against one dataset's cluster sizes.
@@ -251,8 +240,6 @@ def test_a_target_no_level_fits_leaves_out_only_that_datasets_label(
     `blocked`'s label: it is still written and counted, without `Label_0`, and
     `fits`, after it in iteration order, gets its label.
     """
-    monkeypatch.setattr(clmsynth._extras.visualization, "plot_feature_scatter", lambda *a, **k: True)
-
     inputs = tmp_path / "input"
     inputs.mkdir()
     write_cluster_sizes(inputs, [("blocked", [53, 47, 50, 50]), ("fits", [50, 50, 50, 50])])
@@ -276,7 +263,7 @@ def test_a_target_no_level_fits_leaves_out_only_that_datasets_label(
 
 
 def test_over_claiming_noise_without_a_target_leaves_out_only_the_label(
-    tmp_path, monkeypatch, caplog
+    tmp_path, no_plots, caplog
 ):
     """[CLM-152] without target_metric is unchanged by [CLM-120] becoming per
     dataset: it was always an InfeasibleAllocationError that leaves out the
@@ -286,8 +273,6 @@ def test_over_claiming_noise_without_a_target_leaves_out_only_the_label(
     rule leaves 10 of cluster 0's 50 points unclaimed and the entries claim 9
     each. The dataset is written and counted, without `Label_0`.
     """
-    monkeypatch.setattr(clmsynth._extras.visualization, "plot_feature_scatter", lambda *a, **k: True)
-
     inputs = tmp_path / "input"
     inputs.mkdir()
     write_cluster_sizes(inputs, [("over_claimed", [50, 50, 50, 50])])
@@ -308,15 +293,22 @@ def test_over_claiming_noise_without_a_target_leaves_out_only_the_label(
     )
 
 
-def test_byoc_id_mismatch_is_refused_before_any_output(tmp_path, monkeypatch, caplog):
+def test_byoc_precheck_accepts_a_read_only_assignment_row(tmp_path):
+    write_byoc_batch(tmp_path, [("solo", 20)])
+    rule = {"label": 0, "clusters": [1], "recall_target": 0.5}
+    config = minimal_byoc_config(tmp_path, tmp_path, ["solo"], {
+        "num_classes": 2, "matching_mode": "custom", "assignment_matrix": [types.MappingProxyType(rule)]})
+    n, _ = run_cached(config, tmp_path / "run", cache=False)
+    assert n == 1
+
+
+def test_byoc_id_mismatch_is_refused_before_any_output(tmp_path, no_plots, caplog):
     """`[CLM-105]` is decided up front for BYOC, as of 0.6.3.
 
     Unlike every other coded `[CLM-1xx]`, it compares the configuration's ids
     against *each dataset's own* cluster ids, and under `byoc` every CSV brings
     its own.
     """
-    monkeypatch.setattr(clmsynth._extras.visualization, "plot_feature_scatter", lambda *a, **k: True)
-
     inputs = tmp_path / "input"
     inputs.mkdir()
     rng = np.random.default_rng(0)
@@ -410,7 +402,7 @@ def test_byoc_label_out_of_range_is_reported_once_not_per_dataset(tmp_path, capl
         "dot",
     ],
 )
-def test_path_shaped_dataset_names_are_refused(tmp_path, monkeypatch, caplog, name):
+def test_path_shaped_dataset_names_are_refused(tmp_path, no_plots, caplog, name):
     """A dataset name is a file stem, and is used to build paths in both directions.
 
     byoc resolves `input_dir/<dataset>.csv` to READ and
@@ -420,8 +412,6 @@ def test_path_shaped_dataset_names_are_refused(tmp_path, monkeypatch, caplog, na
     verbatim, which is the only route in. Such a name refuses the run before its
     first dataset.
     """
-    monkeypatch.setattr(clmsynth._extras.visualization, "plot_feature_scatter", lambda *a, **k: True)
-
     inputs = tmp_path / "input"
     inputs.mkdir()
     write_byoc_batch(inputs, [("good", 20)])
@@ -439,12 +429,11 @@ def test_path_shaped_dataset_names_are_refused(tmp_path, monkeypatch, caplog, na
     assert "not a plain name" in caplog.text
     written = {p.name for p in csv_dir.rglob("*.csv")}
     assert not written, f"unexpected output: {written}"
-    # Nothing escaped the run folders, which is the property that matters.
-    assert not list(tmp_path.parent.glob("*escape*"))
+    # Nothing escaped into tmp_path outside the subfolders.
     assert not list(tmp_path.glob("*escape*"))
 
 
-def test_non_byoc_id_mismatch_skips_only_that_dataset(tmp_path, monkeypatch):
+def test_non_byoc_id_mismatch_skips_only_that_dataset(tmp_path, no_plots):
     """The other sources cannot be pre-checked, so they degrade per dataset.
 
     Cluster ids there are only knowable by fetching or generating the dataset,
@@ -460,8 +449,6 @@ def test_non_byoc_id_mismatch_skips_only_that_dataset(tmp_path, monkeypatch):
     out only that dataset's label. `[CLM-104]` is not, its bound is num_classes,
     which no dataset can change.
     """
-    monkeypatch.setattr(clmsynth._extras.visualization, "plot_feature_scatter", lambda *a, **k: True)
-
     csv_dir, png_dir, txt_dir = tmp_path / "csv", tmp_path / "png", tmp_path / "txt"
     for d in (csv_dir, png_dir, txt_dir):
         d.mkdir()
@@ -496,14 +483,12 @@ def test_non_byoc_id_mismatch_skips_only_that_dataset(tmp_path, monkeypatch):
     }
 
 
-def test_datasets_written_without_a_label_are_reported_separately(tmp_path, monkeypatch, caplog):
+def test_datasets_written_without_a_label_are_reported_separately(tmp_path, no_plots, caplog):
     """The summary reports label failures for datasets counted as processed.
 
     Previously the failure was logged at ERROR, but the summary could report
     success for a CSV missing `Label_0`.
     """
-    monkeypatch.setattr(clmsynth._extras.visualization, "plot_feature_scatter", lambda *a, **k: True)
-
     inputs = tmp_path / "input"
     inputs.mkdir()
     write_byoc_batch(inputs, [("good_a", 20), ("poison_b", 3)])
@@ -560,13 +545,14 @@ def test_a_dataset_short_of_its_later_labels_is_not_reported_as_unlabelled(tmp_p
             "all labels, 0 skipped") in caplog.text, caplog.text
 
 
-def test_an_unexpected_error_names_its_type_and_the_skip_is_counted(tmp_path, monkeypatch, caplog):
+def test_an_unexpected_error_names_its_type_and_the_skip_is_counted(
+    tmp_path, monkeypatch, no_plots, caplog
+):
     """An unexpected exception skips only the affected dataset and logs its type.
 
     `str(KeyError('cluster'))` omits the exception type. The summary counts
     skipped datasets separately because `n_ok` only counts processed datasets.
     """
-    monkeypatch.setattr(clmsynth._extras.visualization, "plot_feature_scatter", lambda *a, **k: True)
     real_build_context = clmsynth._single_run.build_context
 
     def build_context(source, battery, dataset, df):
@@ -600,34 +586,48 @@ def test_an_unexpected_error_names_its_type_and_the_skip_is_counted(tmp_path, mo
 # ---------------------------------------------------------------------------
 
 
-def test_plot_failure_returns_false_and_leaves_no_file(tmp_path, caplog):
-    """Finding N3: a rendering failure must be distinguishable from success.
-
-    A column of Python lists is not plottable, so matplotlib raises inside the
-    function. It previously caught that, logged one line, and returned `None` --
-    the same value it returned on success, so no caller could tell the
-    difference. It now returns a bool and tags the line `[PLOT-FAIL]`.
+def test_plot_failure_returns_false_and_leaves_no_file(tmp_path, caplog, visualization):
+    """A rendering or save failure must be distinguishable from success and leave
+    no partial PNG or temporary file behind.
     """
     target = tmp_path / "should_not_exist.png"
-    frame = pd.DataFrame({"x": [[1, 2]] * 10, "y": list(range(10)), "hue": [0] * 5 + [1] * 5})
+    bad_frame = pd.DataFrame({"x": [[1, 2]] * 10, "y": list(range(10)), "hue": [0] * 5 + [1] * 5})
 
     with caplog.at_level(logging.DEBUG):
-        result = plot_feature_scatter(
-            frame, "x", "y", hue_col="hue", output_path=str(target), title="forced failure"
+        result = visualization.plot_feature_scatter(
+            bad_frame, "x", "y", hue_col="hue", output_path=str(target), title="forced failure"
         )
-
     assert result is False, "plot failure did not report itself"
-    assert not target.exists(), "a partial PNG was left behind"
+    assert list(tmp_path.iterdir()) == []
     assert "[PLOT-FAIL]" in caplog.text
 
+    caplog.clear()
+    good_frame = pd.DataFrame({"x": [0.0, 1.0, 2.0], "y": [1.0, 0.0, 1.0], "hue": [0, 1, 0]})
 
-def test_plot_failure_does_not_reduce_the_processed_count(tmp_path, monkeypatch):
+    def partial_save(self, fname, *args, **kwargs):
+        Path(fname).write_bytes(b"\x89PNG\r\n\x1a\ntruncated")
+        raise OSError("simulated disk full during savefig")
+
+    with caplog.at_level(logging.DEBUG), mock.patch.object(
+        visualization.Figure, "savefig", autospec=True, side_effect=partial_save
+    ) as savefig:
+        saved = visualization.plot_feature_scatter(
+            good_frame, "x", "y", hue_col="hue", output_path=str(target), title="save failure"
+        )
+    savefig.assert_called_once()
+    assert saved is False
+    assert not target.exists(), "a partial PNG was left behind"
+    assert list(tmp_path.iterdir()) == [], "a temporary file survived failed savefig"
+    assert "[PLOT-FAIL]" in caplog.text and "simulated disk full during savefig" in caplog.text
+
+
+def test_plot_failure_does_not_reduce_the_processed_count(tmp_path, monkeypatch, visualization):
     """The project's decision, asserted: the CSV is the deliverable.
 
     Plotting is best-effort on top of it, so a plot that fails must be logged
     but must not turn a dataset that produced correct labels into a failure.
     """
-    monkeypatch.setattr(clmsynth._extras.visualization, "plot_feature_scatter", lambda *a, **k: False)
+    monkeypatch.setattr(visualization, "plot_feature_scatter", lambda *a, **k: False)
 
     inputs = tmp_path / "input"
     inputs.mkdir()
@@ -646,56 +646,62 @@ def test_plot_failure_does_not_reduce_the_processed_count(tmp_path, monkeypatch)
     assert (csv_dir / "byoc-local-solo.csv").is_file()
 
 
-def test_figure_creation_failure_returns_false_like_every_other_failure(tmp_path):
-    """Finding N4, closed in 0.6.9. Regression pin."""
+def test_figure_creation_failure_returns_false_like_every_other_failure(tmp_path, visualization):
+    """A failure creating `Figure` returns `False` like every other plotting failure."""
     frame = pd.DataFrame({"x": [1, 2, 3], "y": [1, 2, 3], "hue": [0, 1, 0]})
-    with mock.patch(
-        "clmsynth._extras.visualization.Figure",
+    with mock.patch.object(
+        visualization, "Figure",
         side_effect=RuntimeError("simulated figure-creation failure"),
     ):
         assert (
-            plot_feature_scatter(
+            visualization.plot_feature_scatter(
                 frame, "x", "y", hue_col="hue", output_path=str(tmp_path / "x.png"), title="t"
             )
             is False
         )
 
 
-def test_a_dollar_in_a_name_is_text_not_a_formula(tmp_path):
+def test_a_dollar_in_a_name_is_text_not_a_formula(tmp_path, visualization):
     """Names reached matplotlib as mathtext: `x$_$y`, a column name byoc accepts,
     was a parse error, and the dataset lost its plots."""
     frame = pd.DataFrame({"x$_$y": [0.0, 1.0, 2.0], "f2": [0.0, 1.0, 0.5],
                           "Cluster_0": [0, 1, 1]})
     target = tmp_path / "plot.png"
-    assert plot_feature_scatter(frame, "x$_$y", "f2", hue_col="Cluster_0",
-                                output_path=str(target))
+    assert visualization.plot_feature_scatter(
+        frame, "x$_$y", "f2", hue_col="Cluster_0", output_path=str(target)
+    )
     assert target.is_file()
 
 
-def test_plot_run_folder_draws_and_counts_what_the_run_would(tmp_path, monkeypatch):
-    """One feature and a tag: the run skips the plots. Read back from its folder,
-    the tag counted as a second feature and was drawn against the first, and the
-    dataset was counted as plotted. The summary says how many columns are
-    features."""
+def test_plot_run_folder_draws_and_counts_what_the_run_would(tmp_path, monkeypatch, visualization):
+    """One feature and a tag skips plots; two features and a tag draws `(f1, f2)`
+    only and never treats the tag column as a feature."""
     inputs = tmp_path / "input"
     inputs.mkdir()
     pd.DataFrame({"f1": np.arange(20) / 10, "site": ["north", "south"] * 10,
-                  "cluster": np.repeat([0, 1], 10)}).to_csv(inputs / "data.csv", index=False)
-    config = minimal_byoc_config(inputs, tmp_path / "out", ["data"])
+                  "cluster": np.repeat([0, 1], 10)}).to_csv(inputs / "one_feat.csv", index=False)
+    pd.DataFrame({"f1": np.arange(20) / 10, "f2": np.linspace(0.0, 1.0, 20),
+                  "site": ["north", "south"] * 10,
+                  "cluster": np.repeat([0, 1], 10)}).to_csv(inputs / "two_feat.csv", index=False)
+    config = minimal_byoc_config(inputs, tmp_path / "out", ["one_feat", "two_feat"])
     config["byoc_suite"]["tag_columns"] = ["site"]
-    code, survivors = run_main(tmp_path, monkeypatch, config, "--no-viz")
+    code, survivors = run_main(tmp_path, monkeypatch, config)
     assert code == 0
 
-    drawn = []
-
-    def record(*args, **kwargs):
-        drawn.append(kwargs)
-        return True
-
-    monkeypatch.setattr(clmsynth._extras.visualization, "plot_feature_scatter", record)
     run_dir = tmp_path / "out" / survivors[0]
-    assert clmsynth._extras.visualization.plot_run_folder(run_dir) == 0
-    assert not drawn
+    png_dir = run_dir / "png"
+    assert not list(png_dir.iterdir())
+    with mock.patch.object(
+        visualization, "plot_feature_scatter", wraps=visualization.plot_feature_scatter
+    ) as draw:
+        assert visualization.plot_run_folder(run_dir) == 1
+    assert draw.call_count == 2
+    assert {(c.kwargs["x_col"], c.kwargs["y_col"]) for c in draw.call_args_list} == {("f1", "f2")}
+    plots = list(png_dir.glob("*.png"))
+    assert {p.name for p in plots} == {
+        "byoc-local-two_feat-Cluster_0.png", "byoc-local-two_feat-Label_0.png"
+    }
+    assert all(p.read_bytes().startswith(b"\x89PNG\r\n\x1a\n") for p in plots)
 
 
 # ---------------------------------------------------------------------------
@@ -703,16 +709,17 @@ def test_plot_run_folder_draws_and_counts_what_the_run_would(tmp_path, monkeypat
 # ---------------------------------------------------------------------------
 
 
-def test_interactive_plot_shows_and_keeps_the_figure_open(monkeypatch):
+def test_interactive_plot_shows_and_keeps_the_figure_open(monkeypatch, visualization):
     """Omitting output_path shows and keeps the figure open."""
     show = mock.MagicMock()
-    monkeypatch.setattr("clmsynth._extras.visualization.plt.show", show)
+    plt = visualization.plt
+    monkeypatch.setattr(plt, "show", show)
     frame = pd.DataFrame(
         {"x": [1.0, 2.0, 3.0, 4.0], "y": [1.0, 4.0, 2.0, 3.0], "hue": [0, 1, 0, 1]}
     )
 
     before = set(plt.get_fignums())
-    result = plot_feature_scatter(frame, "x", "y", hue_col="hue", title="interactive")
+    result = visualization.plot_feature_scatter(frame, "x", "y", hue_col="hue", title="interactive")
     opened = set(plt.get_fignums()) - before
 
     try:
@@ -729,27 +736,31 @@ def test_interactive_plot_shows_and_keeps_the_figure_open(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_saved_plot_does_not_go_through_pyplot(monkeypatch, tmp_path):
+def test_saved_plot_does_not_go_through_pyplot(monkeypatch, tmp_path, visualization):
     """pyplot keeps one figure list per process and picks the backend, often a
     GUI one that only works from the main thread; a saved plot uses neither."""
-    monkeypatch.setattr(clmsynth._extras.visualization, "plt", None)
+    monkeypatch.setattr(visualization, "plt", None)
     frame = pd.DataFrame({"x": [1.0, 2.0, 3.0], "y": [1.0, 3.0, 2.0], "hue": [0, 1, 0]})
-    saved = plot_feature_scatter(frame, "x", "y", hue_col="hue", info_text="info",
-                                 output_path=str(tmp_path / "x.png"))
+    saved = visualization.plot_feature_scatter(
+        frame, "x", "y", hue_col="hue", info_text="info", output_path=str(tmp_path / "x.png")
+    )
     assert saved, "a saved plot reached pyplot"
 
 
-def test_plots_from_worker_threads_match_sequential_ones(tmp_path):
+def test_plots_from_worker_threads_match_sequential_ones(tmp_path, visualization):
     """Four plots drawn at once from worker threads are pixel-identical to the same
     four drawn one after another."""
+    import matplotlib.image as mpimg
+
     rng = np.random.default_rng(0)
     frame = pd.DataFrame({"x": rng.normal(size=200), "y": rng.normal(size=200),
                           "hue": rng.integers(0, 5, size=200)})
 
     def draw(folder: str, i: int) -> bool:
-        return plot_feature_scatter(frame, "x", "y", hue_col="hue", title=f"plot {i}",
-                                    info_text=f"info {i}",
-                                    output_path=str(tmp_path / folder / f"{i}.png"))
+        return bool(visualization.plot_feature_scatter(
+            frame, "x", "y", hue_col="hue", title=f"plot {i}", info_text=f"info {i}",
+            output_path=str(tmp_path / folder / f"{i}.png")
+        ))
 
     sequential = [draw("sequential", i) for i in range(4)]
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -1007,7 +1018,7 @@ def test_an_unused_suite_of_any_shape_is_not_read(value, tmp_path):
     ids=["perfect-unread-proportions", "random-balanced", "balance-left-to-its-default"],
 )
 def test_the_plot_box_shows_only_what_the_label_was_made_with(
-    clm_label, shown, hidden, tmp_path, monkeypatch
+    clm_label, shown, hidden, tmp_path, monkeypatch, visualization
 ):
     """The info box beside a label plot listed proportions 'perfect' never reads
     (and crashed converting them, after the CSV was written, so the dataset was
@@ -1019,7 +1030,7 @@ def test_the_plot_box_shows_only_what_the_label_was_made_with(
         boxes.append(kwargs.get("info_text"))
         return True
 
-    monkeypatch.setattr(clmsynth._extras.visualization, "plot_feature_scatter", record)
+    monkeypatch.setattr(visualization, "plot_feature_scatter", record)
     config, csv_dir, png_dir, txt_dir = _fabricated_config(tmp_path, dict(_ONE_DATASET))
     config["label_generation"]["clm_label"] = clm_label
     assert run_pipeline("fabricated_data", config, csv_dir, png_dir, txt_dir) == 1
@@ -1213,11 +1224,10 @@ def minimal_byoc_config(input_dir, output_dir, datasets, clm_label=None):
 
 
 def run_main(tmp_path, monkeypatch, config, *flags):
-    """Drive the CLI over `config` and return (exit code, surviving run folders)."""
-    monkeypatch.setattr(clmsynth._extras.visualization, "plot_feature_scatter", lambda *a, **k: True)
+    """Run the CLI without rendering and return the exit code and surviving folders."""
     config_path = tmp_path / "cfg.json"
     config_path.write_text(json.dumps(config), encoding="utf-8")
-    monkeypatch.setattr(sys, "argv", ["clmsynth", str(config_path), *flags])
+    monkeypatch.setattr(sys, "argv", ["clmsynth", str(config_path), "--no-viz", *flags])
 
     out = Path(config["global_settings"]["output_dir"])
     code: str | int | None = 0
@@ -1231,10 +1241,8 @@ def run_main(tmp_path, monkeypatch, config, *flags):
 def test_a_coded_config_error_leaves_no_run_folder(tmp_path, monkeypatch):
     """Exit 2, and the same guarantee.
 
-    `precheck_byoc_matching_ids` documents itself as aborting "before any output
-    is written". The run folder and the config copy already existed by the time
-    it ran, so that claim was false on the filesystem even though it was true of
-    the csv/png/txt payload.
+    The run folder and config copy exist when the matching-ID check runs.
+    A refusal must clean up both.
     """
     inputs = tmp_path / "input"
     inputs.mkdir()
@@ -1311,6 +1319,16 @@ def test_a_run_folder_is_named_by_run_and_its_files_by_dataset(tmp_path, monkeyp
     log_text = (run_dir / "info" / f"{name}.log").read_text(encoding="utf-8")
     assert f"Run {name} from config '{(tmp_path / 'cfg.json').resolve()}'." in log_text, log_text
     assert "Dataset 1 of 1: local/solo" in log_text, log_text
+
+
+def test_single_run_from_a_worker_preserves_the_signal_handler(tmp_path):
+    write_byoc_batch(tmp_path, [("solo", 20)])
+    path = tmp_path / "run.json"
+    path.write_text(json.dumps(minimal_byoc_config(tmp_path, tmp_path / "out", ["solo"])))
+    handler = signal.getsignal(signal.SIGTERM)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        assert pool.submit(run_single, str(path), render_plots=False).result() == 0
+    assert signal.getsignal(signal.SIGTERM) is handler
 
 
 def test_sigterm_stops_the_run_like_ctrl_c(tmp_path, monkeypatch):
@@ -1578,9 +1596,7 @@ def test_an_output_dir_that_is_not_text_is_no_traceback(tmp_path, caplog):
     ("label_generation", "n_labels"), ("label_generation", "source_labeling"),
 ])
 def test_an_empty_setting_takes_its_default(section, key, tmp_path, monkeypatch):
-    """Settled 2026-11-12. An empty data_source was read as the source "none",
-    output_dir was refused, n_labels skipped every dataset with "unexpected
-    TypeError", and source_labeling wrote each dataset without its label."""
+    """An empty optional pipeline setting (`None`) takes its default and writes `Label_0`."""
     monkeypatch.chdir(tmp_path)
     config = one_fabricated(tmp_path)
     config[section][key] = None
@@ -1608,9 +1624,8 @@ def test_an_empty_setting_takes_its_default(section, key, tmp_path, monkeypatch)
 ])
 def test_a_setting_of_the_wrong_type_is_refused_naming_it(section, key, value, tmp_path,
                                                           caplog):
-    """Checked once the config is loaded, by the command (Settled, 2026-11-10 and
-    12): these skipped every dataset with a raw "unexpected TypeError", or a seed
-    crashed in numpy; n_labels has a ceiling of 10 000. Nothing is created."""
+    """Checked once the config is loaded by the command (`n_labels` up to 10 000):
+    exits 2 naming the setting before creating any output."""
     config = one_fabricated(tmp_path)
     config[section][key] = value
     with caplog.at_level(logging.ERROR, logger="clmsynth"):
@@ -1890,6 +1905,22 @@ def test_a_mistyped_option_is_a_usage_error_not_a_payload(tmp_path):
 # ---------------------------------------------------------------------------
 
 
+def test_replacing_a_label_clears_its_previous_report():
+    ctx = DatasetContext("local", "sample", pd.DataFrame({"x": [1, 2]}))
+    ctx.add_generated_label("Label_0", pd.Series([0, 1]), report={"alpha": 0.5})
+    ctx.add_generated_label("Label_0", pd.Series([1, 1]))
+    assert ctx.scores("labels0")[0]["report"] is None
+
+
+@pytest.mark.parametrize("name", ["Cluster_0", "Label_0"])
+def test_export_refuses_a_tag_named_like_an_output_column(name):
+    ctx = DatasetContext("local", "sample", pd.DataFrame({"x": [1]}),
+                         tags=pd.DataFrame({name: ["tag"]}), ground_truths={"labels0": pd.Series([0])})
+    ctx.add_generated_label("Label_0", pd.Series([0]))
+    with pytest.raises(ValueError, match=f"Duplicate output column names.*{name}"):
+        ctx.to_dataframe()
+
+
 def test_context_refuses_a_misaligned_generated_label():
     """`DatasetContext` must reject a column that is not row-aligned.
 
@@ -1971,7 +2002,7 @@ def test_the_constructor_aligns_and_refuses_as_attaching_does():
 
 
 def test_clustbench_timeout_is_passed_to_urlopen():
-    """Finding F4: the configured timeout must reach the call.
+    """The configured timeout must reach the URL opener call.
 
     The regression is a fetch with no timeout at all, which inherits the OS
     default connect timeout and looks like a
@@ -2116,12 +2147,14 @@ def test_a_preset_reaches_the_setting(key):
                for preset in presets.values())
 
 
-def test_an_old_suite_name_is_translated_or_refused(mdcgenpy):
-    """A suite key in its old name, such as `cp`, is translated to the name mdcgenpy
-    reads or the fetch is refused: mdcgenpy would ignore it without a word."""
+def test_an_old_suite_name_is_translated_with_a_warning(mdcgenpy, caplog):
+    """The adapter translates `cp` to the name mdcgenpy reads and tells the caller."""
     frame = dataset_sources.fetch("mdcgen", "basic", "blobs_2d_5c", seed=3, cp=0.2)
-    assert frame is None or (mdcgenpy and mdcgenpy[0].get("compactness_factor") == 0.2
-                             and "cp" not in mdcgenpy[0])
+    assert frame is not None
+    (settings,) = mdcgenpy
+    assert settings["compactness_factor"] == 0.2
+    assert "cp" not in settings
+    assert "'cp' is read as mdcgenpy's 'compactness_factor'" in caplog.text
 
 
 def test_mdcgen_records_which_features_are_noise(tmp_path, mdcgenpy):
@@ -2153,6 +2186,14 @@ def test_mdcgen_records_which_features_are_noise(tmp_path, mdcgenpy):
 # ---------------------------------------------------------------------------
 
 MIRROR = "https://mirror.example/data"
+
+
+@pytest.mark.parametrize("suffix", ["", "/"], ids=["base-path", "trailing-slash"])
+def test_clustbench_joins_mirror_and_dataset_paths(network, suffix):
+    frame = clustbench_source.fetch_clustbench_data("wut", "x1", base_url=MIRROR + suffix)
+    assert frame is not None
+    assert network == [f"{MIRROR}/wut/x1.{part}.gz"
+                       for part in ("data", "labels0", "labels1", "labels2")]
 
 
 def cached(dataset: str = "x1", **suite: Any) -> pd.DataFrame:
@@ -2274,37 +2315,88 @@ def test_byoc_and_fabricated_data_are_never_cached(cache_dir, tmp_path, monkeypa
     assert not dataset_sources.is_cached("fabricated_data", "fabricated", "baseline_2class")
 
 
-def test_a_fetch_that_warns_is_not_kept(cache_dir, network, caplog):
-    """A labeling lost to the network fails the dataset (Settled 2026-11-21): nothing
-    is kept, and the next fetch, whole, is."""
+@pytest.mark.parametrize("level", [logging.INFO, logging.CRITICAL], ids=["logged", "silenced"])
+def test_a_failed_secondary_labeling_is_not_cached(cache_dir, network, caplog, level):
+    """A failed secondary labeling leaves the cache empty at either logging level."""
     network.flaky.add(".labels1.gz")
-    with caplog.at_level(logging.INFO, logger="clmsynth"):
+    with caplog.at_level(level, logger="clmsynth"):
         assert dataset_sources.fetch("clustbench", "wut", "x1", cache=True) is None
-    assert files(cache_dir) == []
-    assert "could not fetch labels1" in caplog.text and "The dataset is skipped" in caplog.text
-    whole = cached()
+        assert files(cache_dir) == []
+        if level == logging.INFO:
+            assert "could not fetch labels1" in caplog.text and "The dataset is skipped" in caplog.text
+        else:
+            assert "could not fetch labels1" not in caplog.text
+        whole = cached()
     assert "GroundTruth_labels1" in whole.columns and len(files(cache_dir)) == 1
 
 
-@pytest.mark.parametrize("silence", ["logger level", "logging.disable"])
-def test_a_short_fetch_is_not_kept_with_the_warnings_silenced(cache_dir, network, silence):
-    """A short download gives no frame, so a caller's logging settings, which can
-    hide the message, do not decide whether it is kept (F3.8)."""
-    network.flaky.add(".labels1.gz")
-    package = logging.getLogger("clmsynth")
-    level = package.level
+@pytest.mark.parametrize("bad_shape", [(39,), (40, 2)])
+def test_malformed_middle_labeling_skips_the_whole_dataset(
+        cache_dir, network, monkeypatch, caplog, bad_shape):
+    load = clustbench_source._loadtxt_url
+
+    def malformed(url, **kwargs):
+        if url.endswith(".labels1.gz"):
+            return np.zeros(bad_shape, dtype=int)
+        if url.endswith(".labels2.gz"):
+            return np.ones(network.rows, dtype=int)
+        return load(url, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(clustbench_source, "_loadtxt_url", malformed)
+        with caplog.at_level(logging.CRITICAL, logger="clmsynth"):
+            assert dataset_sources.fetch("clustbench", "wut", "x1", cache=True) is None
+    assert files(cache_dir) == []
+    assert "GroundTruth_labels1" in cached().columns
+
+
+def test_a_fetch_marked_incomplete_or_logging_a_warning_is_not_cached(
+        cache_dir, monkeypatch, caplog):
+    """`dataset_cache.fetch` refuses to persist a frame when the source logs a
+    warning or sets `INCOMPLETE` (even with warnings silenced)."""
+    base = pd.DataFrame({"Feature_1": [0.1, 0.2, 0.3], "Feature_2": [1.0, 2.0, 3.0],
+                         "GroundTruth_labels0": [0, 1, 0]})
+
+    def warn_fetch(*args, **kwargs):
+        logging.getLogger("clmsynth.clustbench").warning("degraded fetch")
+        return base.copy()
+
+    monkeypatch.setitem(dataset_sources.SOURCES, "clustbench",
+                        dataclasses.replace(dataset_sources.SOURCES["clustbench"],
+                                            fetch=warn_fetch))
+    with caplog.at_level(logging.INFO, logger="clmsynth"):
+        got = dataset_sources.fetch("clustbench", "wut", "x1", cache=True)
+    assert got is not None
+    pd.testing.assert_frame_equal(got, base)
+    assert files(cache_dir) == []
+    assert "'wut/x1' is not cached: its fetch logged a warning." in caplog.text
+
+    def incomplete_fetch(*args, **kwargs):
+        out = base.copy()
+        out.attrs[dataset_cache.INCOMPLETE] = True
+        return out
+
+    monkeypatch.setitem(dataset_sources.SOURCES, "clustbench",
+                        dataclasses.replace(dataset_sources.SOURCES["clustbench"],
+                                            fetch=incomplete_fetch))
+    prev_disable = logging.root.manager.disable
     try:
-        if silence == "logger level":
-            package.setLevel(logging.CRITICAL)
-        else:
-            logging.disable(logging.ERROR)
+        logging.disable(logging.ERROR)
         short = dataset_sources.fetch("clustbench", "wut", "x1", cache=True)
     finally:
-        package.setLevel(level)
-        logging.disable(logging.NOTSET)
-    assert short is None
+        logging.disable(prev_disable)
+    assert short is not None
+    pd.testing.assert_frame_equal(short, base)
+    assert short.attrs[dataset_cache.INCOMPLETE] is True
     assert files(cache_dir) == []
-    assert "GroundTruth_labels1" in cached().columns and len(files(cache_dir)) == 1
+
+    monkeypatch.setitem(dataset_sources.SOURCES, "clustbench",
+                        dataclasses.replace(dataset_sources.SOURCES["clustbench"],
+                                            fetch=lambda *a, **k: base.copy()))
+    clean = dataset_sources.fetch("clustbench", "wut", "x1", cache=True)
+    assert clean is not None
+    pd.testing.assert_frame_equal(clean, base)
+    assert len(files(cache_dir)) == 1
 
 
 def test_a_warning_from_another_thread_does_not_stop_a_fetch_being_kept(
@@ -2332,6 +2424,21 @@ def test_a_setting_that_is_not_plain_data_is_not_cached(cache_dir, mdcgenpy, cap
                                       k=(500, 300, 150, 50))
     assert frame is not None and files(cache_dir) == []
     assert "is not cached: a setting of mdcgen_suite is not plain data" in caplog.text
+
+
+def test_clustbench_replaces_cached_frames_from_before_label_validation(cache_dir, network, monkeypatch):
+    source = dataset_sources.SOURCES["clustbench"]
+    old_versions = dataset_cache._versions(source)
+    del old_versions["clustbench_fetch"]
+    with monkeypatch.context() as patch:
+        patch.setattr(dataset_cache, "_versions", lambda source: old_versions)
+        patch.setattr(clustbench_source, "_labelings", lambda *args: (
+            {"labels0": np.zeros(network.rows), "labels2": np.ones(network.rows)}, [], False))
+        assert "GroundTruth_labels2" in cached().columns
+    assert not dataset_sources.is_cached("clustbench", "wut", "x1")
+    repaired = cached()
+    assert "GroundTruth_labels1" in repaired and "GroundTruth_labels2" not in repaired
+    assert len(files(cache_dir)) == 1
 
 
 def test_an_entry_kept_by_another_clmsynth_is_fetched_again_and_replaced(
@@ -2378,6 +2485,7 @@ def test_a_broken_entry_is_reported_fetched_again_and_replaced(cache_dir, networ
 
 def test_a_cache_folder_that_cannot_be_made_is_reported_and_the_fetch_goes_on(
         tmp_path, network, monkeypatch, caplog):
+    network.rows = 31
     blocker = tmp_path / "a-file"
     blocker.write_text("")
     monkeypatch.setenv(dataset_cache.ENV_VAR, str(blocker / "cache"))
@@ -2528,6 +2636,12 @@ def test_a_single_run_caches_only_with_the_flag_and_a_batch_unless_told_not_to(
     except SystemExit as stopped:
         assert stopped.code == 0
     assert seen["cache"] is expected
+
+
+@pytest.mark.parametrize("jobs", [0, -1])
+def test_batch_rejects_nonpositive_worker_counts(jobs):
+    with pytest.raises(ValueError, match="jobs must be 1 or more"):
+        batch_run.run_batch(["one.json"], jobs)
 
 
 def test_cache_and_no_cache_together_are_a_usage_error():

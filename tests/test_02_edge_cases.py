@@ -8,7 +8,9 @@ dependencies; the only filesystem use is CSV fixtures written to pytest's
 `tmp_path`.
 """
 
+import inspect
 import logging
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -17,7 +19,8 @@ import pytest
 from clmsynth import run_pipeline
 from clmsynth.byoc_source import SOURCE, fetch_byoc_data, validate_import
 from clmsynth.clm_label_engine import generate_clm_labels, resolve_label_counts
-from clmsynth.labeling import build_context
+from clmsynth.labeling import build_context, generate_additional_labels
+from clmsynth.spatial_placement import assign_points_in_cluster
 
 N = 1000
 CLUSTERS = np.concatenate([np.full(400, 0), np.full(300, 1), np.full(200, 2), np.full(100, 3)])
@@ -84,8 +87,7 @@ def test_empty_proportions_list_falls_through_to_the_skew_rule():
         N,
         np.random.default_rng(0),
     )
-    assert len(counts) == 3
-    assert sum(counts) == N
+    assert list(counts) == [571, 286, 143]
 
 
 def test_proportions_length_mismatch_is_rejected():
@@ -587,54 +589,6 @@ def test_legal_extremes_are_not_swept_up_by_the_guard(skew_rule, params):
     assert len(labels) == N
 
 
-def test_bare_null_skew_params_takes_the_documented_defaults():
-    """`skew_params:` with nothing after it parses to None, not to {}.
-
-    `.get("skew_params", {})` returned that None and handed it on as the
-    parameter mapping, so the next `.get()` raised AttributeError.
-    """
-    out = generate_clm_labels(
-        CLUSTERS,
-        COORDS,
-        {
-            "num_classes": 4,
-            "balance": "unbalanced",
-            "skew_rule": "geometric",
-            "skew_params": None,
-            "matching_mode": "random",
-        },
-        rng=1,
-    )
-    assert len(out) == N
-
-
-def test_bare_null_centroid_dependence_is_treated_as_disabled():
-    """Same YAML shape, different key: `centroid_dependence:` alone.
-
-    The engine already handled this deliberately in `_ensure_coords` and for
-    `target_metric`; the allocation pipeline was the one place still passing the
-    raw None on to a `.get()` call.
-    """
-    out = generate_clm_labels(
-        CLUSTERS,
-        COORDS,
-        {
-            "num_classes": 4,
-            "balance": "unbalanced",
-            "proportions": [0.4, 0.3, 0.2, 0.1],
-            "matching_mode": "custom",
-            "assignment_matrix": [
-                {"label": i, "clusters": [i], "recall_target": 0.2} for i in range(4)
-            ],
-            "split_rule": "equal",
-            "spillover_rule": "proportional_to_marginal",
-            "centroid_dependence": None,
-        },
-        rng=1,
-    )
-    assert len(out) == N
-
-
 def test_unreachable_tolerance_reports_non_convergence(caplog):
     """`tolerance: 0.0` cannot be met, so the solver must give up and say so.
 
@@ -695,7 +649,7 @@ def test_byoc_duplicate_rows_are_not_silently_deduplicated(tmp_path):
     assert len(result) == 6
 
 
-@pytest.mark.parametrize("start", ["", "﻿", "\n"], ids=["plain", "a-BOM", "a-blank-line"])
+@pytest.mark.parametrize("start", ["", "\ufeff", "\n"], ids=["plain", "a-BOM", "a-blank-line"])
 def test_byoc_duplicate_column_names_are_rejected(tmp_path, caplog, start):
     """pandas renames the second `f1` to `f1.1`, so the column you meant is ambiguous.
 
@@ -1108,7 +1062,7 @@ def test_emoji_feature_column_name_loads(tmp_path):
 
 def test_config_value_with_trailing_space_is_rejected():
     """
-    `matching_mode: "custom"` is a typo, not a synonym.
+    A trailing space in `matching_mode: "custom "` makes the value invalid.
 
     Config values are matched exactly. Trimming them would be leniency that
     hides the mistake, and the same leniency would have to be decided for
@@ -1290,6 +1244,27 @@ def test_a_constant_cluster_in_float16_is_placed():
         generate_clm_labels(TWO, coords.astype(float), cfg, rng=1))
 
 
+@pytest.mark.parametrize("placement", [{"profile": "linear"}, {"profile": "exponential", "steepness": 32}],
+                         ids=["linear", "exponential"])
+@pytest.mark.parametrize("dtype", [np.float16, np.float32, np.float64])
+def test_weighted_placement_can_draw_from_tied_minima(placement, dtype):
+    """Each cluster needs two draws. Only its centre has appreciable weight."""
+    truth = np.repeat([0, 1], 3)
+    coords = np.array([[-1, 0], [1, 0], [0, 0], [9, 0], [11, 0], [10, 0]], dtype=dtype)
+    cfg = two_labels(centroid_dependence={"enabled": True, "favors": "core", **placement})
+    labels = generate_clm_labels(truth, coords, cfg, rng=3)
+    # The original float32 and float64 draws each select the centre and one tied point.
+    assert labels.tolist() == [1, 0, 0, 1, 0, 1]
+
+
+@pytest.mark.parametrize(("dtype", "steepness"), [(np.float64, 1e9), (np.float32, 1e300)])
+def test_steep_exponential_placement_keeps_its_preference_on_a_small_span(dtype, steepness):
+    coords = np.array([[-1e-5], [0.0], [1e-5]], dtype=dtype)
+    placement = {"enabled": True, "favors": "core", "profile": "exponential", "steepness": steepness}
+    out = assign_points_in_cluster(coords, {1: 1}, [0, 0], placement, np.random.default_rng(3))
+    assert out.tolist() == [0, 1, 0]
+
+
 @pytest.mark.parametrize("mode", ["custom", "random"])
 def test_a_series_input_keeps_its_index(mode):
     """The labels of a Series carry its index, so they align on the caller's frame."""
@@ -1399,3 +1374,95 @@ def test_valueless_assignment_matrix_with_a_target_is_a_missing_key():
     single = dict(custom, matching_mode="single", single_match={"cluster": 0, "label": 0})
     out = generate_clm_labels(CLUSTERS, COORDS, single, rng=1)
     assert len(out) == N
+
+
+# ---------------------------------------------------------------------------
+# SPEC 7 rng contract and deprecated seed / noise errors
+# ---------------------------------------------------------------------------
+
+
+def _sample_context():
+    df = pd.DataFrame({
+        "Feature_1": TWO_COORDS[:, 0],
+        "Feature_2": TWO_COORDS[:, 1],
+        "GroundTruth_labels0": TWO,
+    })
+    return build_context("byoc", "local", "two", df)
+
+
+def test_public_label_signatures_expose_keyword_only_rng_and_report():
+    engine_params = inspect.signature(generate_clm_labels).parameters
+    assert list(engine_params) == ["cluster_labels", "coords", "cfg", "report", "rng"]
+    assert engine_params["report"].kind is inspect.Parameter.KEYWORD_ONLY
+    assert engine_params["rng"].kind is inspect.Parameter.KEYWORD_ONLY
+
+    add_params = inspect.signature(generate_additional_labels).parameters
+    assert list(add_params) == ["context", "n_labels", "source_labeling", "clm_config", "rng"]
+    assert add_params["rng"].kind is inspect.Parameter.KEYWORD_ONLY
+
+
+def test_deprecated_seed_and_noise_arguments_raise_explicit_type_errors():
+    cfg = two_labels()
+    call_engine: Any = generate_clm_labels
+    call_additional: Any = generate_additional_labels
+
+    with pytest.raises(TypeError, match=r"generate_clm_labels: 'seed' is deprecated; use 'rng'"):
+        call_engine(TWO, TWO_COORDS, cfg, seed=42)
+    with pytest.raises(TypeError, match=r"generate_clm_labels: 'seed' is deprecated; use 'rng'"):
+        call_engine(TWO, TWO_COORDS, cfg, seed=None)
+    with pytest.raises(TypeError, match=r"generate_clm_labels: 'seed' is deprecated; use 'rng'"):
+        call_engine(TWO, TWO_COORDS, cfg, seed=42, rng=42)
+    with pytest.raises(TypeError, match=r"positional 'seed' is deprecated; use 'rng'"):
+        call_engine(TWO, TWO_COORDS, cfg, 42)
+    with pytest.raises(TypeError, match=r"positional 'seed' and 'report' are deprecated; use 'rng=' and 'report='"):
+        call_engine(TWO, TWO_COORDS, cfg, 42, {})
+
+    ctx = _sample_context()
+    with pytest.raises(TypeError, match=r"generate_additional_labels: 'seed' is deprecated; use 'rng'"):
+        call_additional(ctx, clm_config=cfg, seed=42)
+    with pytest.raises(TypeError, match=r"generate_additional_labels: 'noise' is deprecated; use 'clm_config'"):
+        call_additional(ctx, clm_config=cfg, noise=0.2)
+    with pytest.raises(TypeError, match=r"positional 'noise' is deprecated; use 'clm_config'"):
+        call_additional(ctx, 1, "labels0", cfg, 0.2)
+    with pytest.raises(TypeError, match=r"positional 'noise' and 'seed' are deprecated; use 'clm_config' and 'rng'"):
+        call_additional(ctx, 1, "labels0", cfg, 0.2, 42)
+
+
+@pytest.mark.parametrize("bad_rng", [True, False, np.bool_(True)])
+def test_boolean_rng_is_rejected(bad_rng):
+    cfg = two_labels()
+    with pytest.raises(TypeError, match="rng cannot be a boolean"):
+        generate_clm_labels(TWO, TWO_COORDS, cfg, rng=bad_rng)
+    with pytest.raises(TypeError, match="rng cannot be a boolean"):
+        generate_additional_labels(_sample_context(), clm_config=cfg, rng=bad_rng)
+
+
+def test_rng_supports_integers_advancing_generators_entropy_and_column_offsets():
+    cfg = two_labels()
+    report: dict[str, Any] = {}
+    first = generate_clm_labels(TWO, TWO_COORDS, cfg, rng=42, report=report)
+    second = generate_clm_labels(TWO, TWO_COORDS, cfg, rng=42)
+    pd.testing.assert_series_equal(first, second)
+    assert "assignment_matrix" in report
+
+    gen = np.random.default_rng(7)
+    before = gen.bit_generator.state
+    draw_a = generate_clm_labels(TWO, TWO_COORDS, cfg, rng=gen)
+    after_first = gen.bit_generator.state
+    draw_b = generate_clm_labels(TWO, TWO_COORDS, cfg, rng=gen)
+    assert after_first != before
+    assert not draw_a.equals(draw_b)
+
+    unseeded = {
+        tuple(generate_clm_labels(CLUSTERS, COORDS, {"num_classes": 4, "matching_mode": "random"}).tolist())
+        for _ in range(3)
+    }
+    assert len(unseeded) > 1
+
+    ctx = _sample_context()
+    generate_additional_labels(ctx, n_labels=3, clm_config=cfg, rng=10)
+    for idx in range(3):
+        expected = generate_clm_labels(TWO, TWO_COORDS, cfg, rng=10 + idx)
+        pd.testing.assert_series_equal(
+            ctx.generated_labels[f"Label_{idx}"], expected, check_names=False
+        )

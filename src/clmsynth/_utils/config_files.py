@@ -188,7 +188,8 @@ def load_config(config_path: str) -> dict[str, Any]:
             raise ConfigFileError(
                 f"Configuration file '{config_path}' holds a value that cannot be read as "
                 f"YAML ({type(e).__name__}: {e}).") from None
-    # An empty file parses to None; anything non-mapping means run_single's config.get(...)
+    # An empty file parses to None; a list, scalar, or other non-mapping cannot hold
+    # top-level sections and would fail on the first .get() downstream.
     if not isinstance(config, dict):
         raise ConfigFileError(f"Configuration file '{config_path}' is empty or not a mapping "
                               "of settings.")

@@ -1,7 +1,7 @@
 $ python -m clmsynth Warnings_3xx/CLM-310.yaml --no-viz
 # exit code: 0
 
-INFO - Starting Test Data Orchestrator...
+INFO - Starting CLMSynth run.
 INFO - Output directory: '{catalog}/_scratch/CLM-310'.
 INFO - Run {run} from config '{catalog}/Warnings_3xx/CLM-310.yaml'.
 INFO - Plot rendering is off: png/ stays empty and matplotlib is never imported.

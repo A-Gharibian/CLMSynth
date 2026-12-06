@@ -93,8 +93,7 @@ _KINDS: Final[Mapping[Kind, tuple[str, Callable[[Any], bool]]]] = {
 PER_DATASET_CODES = (102, 105, 119, 125, 127, 133)
 
 # Display names for the run folder, plot titles and summaries, capitalized apart
-# from the data_source keys. Clustbench is the package that fetches; its
-# datasets come from many authors.
+# from the data_source keys.
 SOURCE_DISPLAY: Final[Mapping[str, str]] = {
     key: source.display for key, source in SOURCES.items()}
 
@@ -197,24 +196,15 @@ def _configured_cluster_ids(clm_config: dict[str, Any]) -> list[Any]:
         # A clusters value that is not a list is left to [CLM-141] in _check_pair.
         matrix = clm_config.get("assignment_matrix")
         return [k for row in (matrix if isinstance(matrix, (list, tuple)) else [])
-                if isinstance(row, dict) and isinstance(row.get("clusters"), (list, tuple))
+                if isinstance(row, Mapping) and isinstance(row.get("clusters"), (list, tuple))
                 for k in row["clusters"]]
     return []
-
-
-def precheck_byoc_matching_ids(jobs: list[tuple[str, str]], fetch_kwargs: dict[str, Any],
-                               clm_config: dict[str, Any] | None) -> None:
-    """Resolve [CLM-105] for every BYOC dataset before any work begins.
-    [CLM-104] is checked once, before the loop.
-    Log all mismatches, then raise the first mismatch's coded error.
-    """
-    _precheck_matching_ids(SOURCES["byoc"], jobs, fetch_kwargs, clm_config)
 
 
 def _precheck_matching_ids(source: Source, jobs: list[tuple[str, str]],
                            fetch_kwargs: dict[str, Any],
                            clm_config: dict[str, Any] | None) -> None:
-    """precheck_byoc_matching_ids for any source that declares `cluster_ids`."""
+    """Check all selected datasets before writing output when the source exposes cluster IDs."""
     # Without cluster_ids, [CLM-105] is judged per dataset as it is labelled.
     peek = source.cluster_ids
     if peek is None:
@@ -884,7 +874,7 @@ def run_single(config_path: str, render_plots: bool = True, keep_failed: bool = 
     unless `keep_failed`. `cache` is `run_pipeline`'s. On Windows, a path setting
     that names a network share exits 2 before anything is opened, unless
     `allow_network_paths`."""
-    log.info("Starting Test Data Orchestrator...")
+    log.info("Starting CLMSynth run.")
 
     try:
         config = load_config(config_path)

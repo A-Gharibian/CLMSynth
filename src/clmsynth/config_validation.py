@@ -21,7 +21,15 @@ from typing import Any, Final, cast
 import numpy as np
 
 from .clm_errors import clm_error, clm_infeasible, clm_missing, clm_warn
-from .config_tree import SETTINGS, applies, choices, default, drop_empty, in_bounds
+from .config_tree import (
+    SETTINGS,
+    _max_dirichlet_alpha,
+    applies,
+    choices,
+    default,
+    drop_empty,
+    in_bounds,
+)
 
 __all__ = [
     "BALANCE_VALUES",
@@ -229,9 +237,9 @@ def validate_matching_ids(cfg: dict[str, Any], cluster_ids: list[int]) -> None:
     num_classes, so it is configuration-scoped; _single_run.py evaluates it once.
     """
     M = cfg.get("num_classes")
-    if not isinstance(M, (int, np.integer)) or isinstance(M, bool):
+    if not _is_int(M):
         return
-    M = int(M)
+    M = int(cast(int, M))
 
     mode = cfg.get("matching_mode")
     if mode == "single":
@@ -255,18 +263,23 @@ def _placement(cfg: dict[str, Any]) -> str | None:
     feature_dependence's in every mode but 'random'.
     """
     random_mode = cfg["matching_mode"] == "random"
-    cd = {} if random_mode else cfg.get("centroid_dependence") or {}
+    cd = None if random_mode else cfg.get("centroid_dependence")
+    if cd is None:
+        cd = {}
     _check_mapping(cd, "centroid_dependence", "{enabled: true, favors: core}")
-    # [CLM-141] Checked here, where it is first read: a quoted "false" is truthy.
     if "enabled" in cd and not isinstance(cd["enabled"], (bool, np.bool_)):
         raise clm_error(141, key="centroid_dependence.enabled", expected="true or false",
                         value=cd["enabled"])
-    noise = cfg.get("competing_noise") or []
+    noise = cfg.get("competing_noise")
+    if noise is None:
+        noise = []
     _check_list_of_mappings(noise, "competing_noise", "entry",
                             "{cluster: 1, label: 2, share: 0.5}")
     spatial_noise = [] if random_mode else [
         e for e in noise if e.get("favors", default("clm_label.competing_noise.favors")) != "random"]
-    follows = [] if random_mode else cfg.get("feature_dependence") or []
+    follows = None if random_mode else cfg.get("feature_dependence")
+    if follows is None:
+        follows = []
     _check_list_of_mappings(follows, "feature_dependence", "entry", _FEATURE_ENTRY_EXAMPLE)
     if cd.get("enabled"):
         return "centroid_dependence.enabled"
@@ -283,12 +296,16 @@ def _tolerance(tm: Mapping[str, Any]) -> Any:
                   0.0 if tm.get("strict") else default("clm_label.target_metric.tolerance"))
 
 
-def _validate_target_metric_cfg(cfg: dict[str, Any], cluster_ids: list[Any] | None) -> None:
-    # An absent OR empty/null target_metric (e.g. `target_metric:` in YAML -> None)
-    # is a no-op. Without a dataset (`cluster_ids` None), K is not checked.
+def _target_requested(cfg: dict[str, Any]) -> bool:
+    """Only null and an empty target mapping leave targeting off."""
     tm = cfg.get("target_metric")
-    if not tm:
+    return tm is not None and not (isinstance(tm, Mapping) and len(tm) == 0)
+
+
+def _validate_target_metric_cfg(cfg: dict[str, Any], cluster_ids: list[Any] | None) -> None:
+    if not _target_requested(cfg):
         return
+    tm = cfg["target_metric"]
     mode = cfg["matching_mode"]
     M = cfg["num_classes"]
     K = None if cluster_ids is None else len(cluster_ids)
@@ -317,8 +334,7 @@ def _validate_target_metric_cfg(cfg: dict[str, Any], cluster_ids: list[Any] | No
         raise clm_error(122, scope=scope)
     # max_iter is read only by the global search.
     max_iter = tm.get("max_iter", default("clm_label.target_metric.max_iter"))
-    if scope == "global" and (isinstance(max_iter, (bool, np.bool_))
-                              or not isinstance(max_iter, (int, np.integer))
+    if scope == "global" and (not _is_int(max_iter)
                               or not in_bounds("clm_label.target_metric.max_iter", max_iter)):
         raise clm_error(141, key="target_metric.max_iter", expected="an integer >= 0",
                         value=max_iter)
@@ -326,8 +342,7 @@ def _validate_target_metric_cfg(cfg: dict[str, Any], cluster_ids: list[Any] | No
     # absent.
     probe_seed = tm.get("probe_seed")
     if scope == "global" and probe_seed is not None and (
-            isinstance(probe_seed, (bool, np.bool_))
-            or not isinstance(probe_seed, (int, np.integer))
+            not _is_int(probe_seed)
             or not in_bounds("clm_label.target_metric.probe_seed", probe_seed)):
         raise clm_error(141, key="target_metric.probe_seed", expected="an integer >= 0",
                         value=probe_seed)
@@ -549,7 +564,7 @@ def _validate_skew_cfg(cfg: dict[str, Any]) -> None:
     Called from generate_clm_labels *before* resolve_label_counts,
     Unknown skew_rule values stay [CLM-107], raised by _skewed_proportions itself.
     """
-    if cfg.get("balance", default("clm_label.balance")) == "balanced" or cfg.get("proportions"):
+    if cfg.get("balance", default("clm_label.balance")) == "balanced" or _given(cfg.get("proportions")):
         return
 
     M = cfg["num_classes"]
@@ -579,7 +594,7 @@ def _validate_skew_cfg(cfg: dict[str, Any]) -> None:
             if not _is_real(share) or not in_bounds("clm_label.skew_params.dominant_share", share):
                 problem = (f"dominant_minority 'dominant_share' must be a number in "
                            f"[0, 1], got {share!r}")
-            elif isinstance(index, bool) or not isinstance(index, (int, np.integer)):
+            elif not _is_int(index):
                 problem = (f"dominant_minority 'dominant_index' must be an integer, got "
                            f"{index!r}; it indexes the proportions list directly")
             elif not in_bounds("clm_label.skew_params.dominant_index", index) or index >= M:
@@ -594,7 +609,7 @@ def _validate_skew_cfg(cfg: dict[str, Any]) -> None:
         # Each draw is about alpha, so from alpha ~ float max / M their sum overflows
         # and every share comes out 0. numpy's running sum gets there up to a few
         # ULPs below the exact quotient, hence the margin.
-        elif float(alpha) > np.finfo(float).max / M * (1 - 1e-14):
+        elif float(alpha) > _max_dirichlet_alpha(M):
             problem = (f"dirichlet 'alpha' must be below about "
                        f"{np.finfo(float).max / M:.3g} with num_classes {M}, got {alpha!r}; "
                        f"the {M} draws add up past the largest float, so every share "
@@ -798,7 +813,7 @@ def _refuse_arrays(cfg: dict[str, Any]) -> None:
                             expected="a list of finite numbers >= 0, one per label",
                             value=cfg["proportions"])
         if (array("skew_rule") and cfg.get("balance", default("clm_label.balance")) != "balanced"
-                and not cfg.get("proportions")):
+                and not _given(cfg.get("proportions"))):
             raise clm_error(107, skew_rule=cfg["skew_rule"])
     if mode != "random" and array("spillover_rule"):
         raise clm_error(109, rule_name=cfg["spillover_rule"])
@@ -824,7 +839,7 @@ def _check_classes_and_mode(cfg: dict[str, Any]) -> None:
         raise clm_missing(201)
     M = cfg["num_classes"]
     # bool is an int subclass: `num_classes: yes` would otherwise pass as 1.
-    if isinstance(M, bool) or not isinstance(M, (int, np.integer)):
+    if not _is_int(M):
         raise clm_error(126, M=repr(M), max_val=MAX_CARDINALITY)
     if not in_bounds("clm_label.num_classes", M):
         raise clm_error(126, M=M, max_val=MAX_CARDINALITY)
@@ -845,7 +860,7 @@ def _check_random_cfg(cfg: dict[str, Any], warn: bool = True) -> None:
     """Under 'random': [CLM-114], [CLM-115], and [CLM-311] for an enabled
     centroid_dependence and for a feature_dependence of any shape."""
     # Validity (not membership): a null/empty target_metric is "not set"
-    if cfg.get("target_metric"):
+    if _target_requested(cfg):
         raise clm_error(114)
     if cfg.get("competing_noise"):
         raise clm_error(115)
@@ -919,10 +934,11 @@ def _check_sizing_cfg(cfg: dict[str, Any]) -> None:
 
 def _check_matching_cfg(cfg: dict[str, Any], cluster_ids: list[int] | None,
                         warn: bool = True) -> None:
-    """Outside 'perfect' and 'random', before any rule is built: spillover,
-    centroid_dependence, target_metric (against `cluster_ids` when known), split,
-    competing_noise and feature_dependence, then [CLM-312] for a setting given
-    where it is not read, unless `warn` is False."""
+    """Validate matching settings before building rules in each non-random mode.
+
+    Check target_metric against cluster_ids when known. With warn=True, report
+    settings ignored by the selected mode via [CLM-312].
+    """
     _validate_spillover_cfg(cfg)
     _validate_centroid_cfg(cfg)
     _validate_target_metric_cfg(cfg, cluster_ids)

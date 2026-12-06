@@ -26,7 +26,7 @@ CONDA_WARN_THROUGH = (0, 7, 9)
 ABSENT = "(absent)"
 
 def _capture(pattern: str, text: str, flags: int = 0) -> str:
-    """sentinel"""
+    """First capture group of ``pattern`` in ``text``, or ``ABSENT`` when missing."""
     m = re.search(pattern, text, flags)
     return m.group(1) if m else ABSENT
 
@@ -69,17 +69,37 @@ def _requirements(specs: list[str]) -> dict[str, str]:
     return out
 
 
+def _base_release(ver: str) -> str:
+    """Leading numeric X.Y.Z portion of a version string."""
+    m = re.match(r"\d+(?:\.\d+)+", ver)
+    return m.group(0) if m else ver
+
+
 def recipe_faults(text: str) -> tuple[str, list[str]]:
     """The version a conda recipe pins, and where the recipe disagrees with
     pyproject.toml or the package."""
     pyproject = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
     project = pyproject["project"]
+    version = project["version"]
     recipe = read_recipe(text)
     pinned = (recipe.get("context.version") or recipe.get("package.version") or [ABSENT])[0]
     faults = []
 
     def says(key: str) -> str:
         return ", ".join(recipe.get(key, [])) or ABSENT
+
+    # The final sdist for a staged recipe does not exist during alpha, beta or RC.
+    prerelease = re.fullmatch(r"(\d+(?:\.\d+)+)[._-]?(?:alpha|beta|a|b|rc)(?:[._-]?\d+)?",
+                              version, re.IGNORECASE)
+    staged_final = prerelease is not None and pinned == prerelease[1]
+    if pinned != version and not staged_final:
+        faults.append(f"version: pyproject says {version!r}, the recipe pins {pinned!r}")
+    sha256 = says("source.sha256")
+    pending_sha = staged_final and sha256 == "PYPI_SDIST_SHA256"
+    if not pending_sha and not re.fullmatch(r"[0-9a-fA-F]{64}", sha256):
+        faults.append(
+            f"source.sha256: expected a 64-character hex digest, the recipe says {sha256!r}"
+        )
 
     urls = project.get("urls", {})
     python_min = re.search(r">=\s*([\d.]+)", project.get("requires-python", ""))
@@ -149,15 +169,21 @@ def collect() -> tuple[Any, ...]:
     found["codemeta.json"] = codemeta.get("version", ABSENT)
     found["codemeta.json softwareVersion"] = codemeta.get("softwareVersion", ABSENT)
     download_url = codemeta.get("downloadUrl", "")
-    if download_url or not beta_snapshot:
+    if not isinstance(download_url, str):
+        found["codemeta.json downloadUrl"] = "(unparsable)"
+    elif download_url or not beta_snapshot:
         tag = re.search(r"/v([^/]+)\.tar\.gz$", download_url)
         found["codemeta.json downloadUrl"] = tag.group(1) if tag else "(unparsable)"
 
-    # codemeta.softwareRequirements restates pyproject.
-    declared = {}
+    # codemeta.softwareRequirements restates pyproject (two-way).
+    declared: dict[str, str] = {}
+    dep_faults: list[str] = []
     for entry in codemeta.get("softwareRequirements", []):
-        if isinstance(entry, dict) and entry.get("name"):
-            declared[entry["name"]] = entry.get("version", "")
+        if isinstance(entry, dict) and isinstance(entry.get("name"), str) and entry["name"]:
+            name = entry["name"]
+            if name in declared:
+                dep_faults.append(f"codemeta softwareRequirements declares {name!r} more than once")
+            declared[name] = str(entry.get("version", ""))
     # The software DOI is declared twice.
     # In CITATION.cff it sits under `identifiers` (type: doi) or at the top level;
     # preferred-citation.doi is the article's, never the software's.
@@ -168,25 +194,45 @@ def collect() -> tuple[Any, ...]:
     doi_faults = []
     if cff_doi != cm_doi:
         doi_faults.append(f"CITATION.cff declares {cff_doi}, codemeta.json declares {cm_doi}")
-    if not cm_doi.startswith("10."):
+    if not isinstance(cm_doi, str) or not cm_doi.startswith("10."):
         doi_faults.append(f"codemeta.json identifier {cm_doi!r} is not a bare DOI")
 
-    dep_faults = []
+    pyproject_deps: dict[str, str] = {}
     for spec in project.get("dependencies", []):
         name = re.split(r"[<>=!~\[]", spec, maxsplit=1)[0].strip()
-        want = spec[len(name) :].strip()
+        pyproject_deps[name] = spec[len(name) :].strip()
+    for name, want in pyproject_deps.items():
         if name not in declared:
             dep_faults.append(f"{name} is a dependency but codemeta does not declare it")
         elif declared[name] != want:
             dep_faults.append(f"{name}: pyproject says {want!r}, codemeta says {declared[name]!r}")
+    for name in sorted(declared.keys() - pyproject_deps.keys()):
+        dep_faults.append(
+            f"{name} is in codemeta softwareRequirements but not in pyproject dependencies"
+        )
 
-    # The GitHub-only beta snapshot keeps the manuals at their last published version.
-    if not beta_snapshot:
-        for tex in sorted((REPO / "docs").rglob("*.tex")):
-            head = tex.read_text(encoding="utf-8", errors="replace")[:2000]
-            m = re.search(r"^%\s*!CLMSynth-version\s*=\s*(\S+)", head, re.M)
-            if m:
-                found[tex.name] = m.group(1)
+    # The GitHub-only beta snapshot keeps the manuals at their last published version;
+    # inside each manual, \title / \author must still match its banner's base release.
+    tex_faults: list[str] = []
+    for tex in sorted((REPO / "docs").rglob("*.tex")):
+        preamble = tex.read_text(encoding="utf-8", errors="replace").split(
+            r"\begin{document}", 1
+        )[0]
+        m = re.search(r"^%\s*!CLMSynth-version\s*=\s*(\S+)", preamble, re.M)
+        if not m:
+            continue
+        banner_ver = m.group(1)
+        if not beta_snapshot:
+            found[tex.name] = banner_ver
+        want_doc_ver = _base_release(banner_ver if beta_snapshot else version)
+        uncommented = "\n".join(line.split("%", 1)[0] for line in preamble.splitlines())
+        for cmd, doc_ver in re.findall(
+            r"\\(title|author)\{[^\n]*?\bCLMSynth\s+v([^\s}]+)", uncommented
+        ):
+            if doc_ver != want_doc_ver:
+                tex_faults.append(
+                    f"{tex.name} \\{cmd} declares v{doc_ver}, expected v{want_doc_ver}"
+                )
 
     changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
     dated = re.search(rf"^##\s*\[{re.escape(version)}\]\s*[-—]\s*(\S+)", changelog, re.M)
@@ -203,7 +249,7 @@ def collect() -> tuple[Any, ...]:
         found,
         dates,
         dated.group(1) if dated else None,
-        dep_faults + doi_faults,
+        dep_faults + doi_faults + tex_faults,
         cff_doi,
     )
 

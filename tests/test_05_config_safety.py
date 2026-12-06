@@ -19,23 +19,11 @@ Three measures now exist, so the category does:
                    write the cache folder can change the data a run reads, never
                    run code or write elsewhere.
 
-**Explicitly out of scope**, and these are the sections whose absence retired the
-original category. Re-read this list before adding anything here:
+CLMSynth runs as a local single-user CLI and library. These tests exercise
+behavior directly and omit wall-clock timing, regex and recursion-depth checks.
 
-  authorization    There is no auth boundary. CLMSynth is a local single-user
-                   CLI and library, with no accounts, sessions or roles, so
-                   there is nothing to bypass.
-  ReDoS            The package contains no regular expressions.
-  recursion        No recursive descent over user input, so no depth to exhaust.
-  timing           Wall-clock characterizations are not tests, here or anywhere
-                   in this suite. They assert against the clock rather than
-                   against behavior.
-
-Related, and deliberately not moved here: `04_failure_modes` asserts that
-path-shaped battery and dataset names are refused. It is the third config-borne
-guard, and it lives there because the behavior it pins is that the batch skips
-the offender and continues, which is `04`'s subject. Overlap between categories
-is fine; moving a test away from the behavior it asserts is not.
+`test_path_shaped_dataset_names_are_refused` in `test_04_failure_modes.py`
+checks that a path-shaped dataset name causes the whole run to be refused.
 
 See SECURITY.md for the threat model these measures serve, and for the standing
 verdicts on the scanner findings that are accepted rather than fixed.
@@ -116,15 +104,17 @@ def test_the_filter_finishes_lazy_percent_formatting_before_scrubbing():
         pathname=__file__,
         lineno=1,
         msg="skew_rule %s is unknown",
-        args=("geometric\nFORGED",),
+        args=("geometric %s\nFORGED",),
         exc_info=None,
     )
     SingleLineFilter().filter(record)
 
-    assert record.getMessage() == "skew_rule geometric\\nFORGED is unknown"
+    assert record.getMessage() == "skew_rule geometric %s\\nFORGED is unknown"
     assert record.args in ((), None), "args must be cleared once applied"
-    # Formatting must be settled, not merely correct once.
-    assert record.getMessage() == record.getMessage()
+    assert (
+        logging.Formatter("%(levelname)s: %(message)s").format(record)
+        == "WARNING: skew_rule geometric %s\\nFORGED is unknown"
+    )
 
 
 # ---------------------------------------------------------------------------

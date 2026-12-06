@@ -2,14 +2,16 @@
 # clmsynth/__init__.py
 """CLMSynth: synthetic label generation with configurable cluster-label
 matching.
-run as ``python -m clmsynth`` or via the ``clmsynth`` console script.
+
+Run from the command line as ``python -m clmsynth`` or via the ``clmsynth``
+console script.
 """
 
 from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
 # Before the imports: _single_run reads it.
-__version__ = "0.8.0-beta"
+__version__ = "0.8.0rc1"
 
 # Each public name imports its module on first use (PEP 562), so importing the
 # package alone loads no numpy, pandas, scipy or scikit-learn.

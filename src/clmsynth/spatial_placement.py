@@ -165,9 +165,12 @@ def _weighted_pick(idx_avail: np.ndarray, count: int, coreness_avail: np.ndarray
         order = np.argsort(-(coreness_avail + jitter))
         return idx_avail[order[:count]]
     if profile in ("linear", "exponential"):
+        # Float16 rounds the 1e-9 floor to zero, making tied minima impossible to draw.
+        if coreness_avail.dtype == np.float16:
+            coreness_avail = coreness_avail.astype(np.float64)
         span = coreness_avail.max() - coreness_avail.min()
         scaled = (coreness_avail - coreness_avail.min()) / (span + 1e-12)
-        w = scaled if profile == "linear" else np.exp(steepness * (scaled - 1))
+        w = scaled if profile == "linear" else np.exp(np.multiply(scaled - scaled.max(), steepness, dtype=np.float64))
         w += 1e-9
         return rng.choice(idx_avail, size=count, replace=False, p=w / w.sum())
     raise clm_error(110, profile=profile)
@@ -224,13 +227,10 @@ def assign_points_in_cluster(
     n = len(coords)
     asked = sum(label_targets.values())
     if asked > n:
-        raise ValueError(f"label_targets ask for {asked} points of a cluster of {n}. CLMSynth "
-                         "is meant to be run as documented, which never asks more of a cluster "
-                         "than it holds.")
+        raise ValueError(f"label_targets ask for {asked} points of a cluster of {n}.")
     if len(spillover_label_draws) != n - asked:
         raise ValueError(f"{len(spillover_label_draws)} spillover draws for the {n - asked} "
-                         "point(s) label_targets leave. CLMSynth is meant to be run as "
-                         "documented, which passes one draw per point left.")
+                         "point(s) left by label_targets. Supply one draw per remaining point.")
     out = np.full(n, -1, dtype=int)
     available = np.ones(n, dtype=bool)
 

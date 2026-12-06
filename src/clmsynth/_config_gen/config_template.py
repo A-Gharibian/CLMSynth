@@ -30,7 +30,7 @@ label_generation:
   # --- CLUSTER-LABEL MATCHING (CLM) CONFIGURATION ---
   clm_label:
     # 1. CARDINALITY & PROPORTIONS
-    num_classes: {num_classes}  # M: Number of labels to generate{sizing}
+    num_classes: {num_classes}  # Number of classes in each generated label column{sizing}
 
     # 3. MATCHING MODE
     # Options: 'perfect', 'single', 'random', 'custom'
@@ -66,7 +66,7 @@ SIZING_TEMPLATE = """
     # 'unbalanced': 'proportions' above used directly if set;
     #   otherwise falls through to skew_rule below.
     balance: {balance}
-    # Only consulted if balance != 'balanced' AND proportions is empty/unset.
+    # Used when balance is 'unbalanced' and proportions is empty or unset.
     # Options: 'geometric', 'dominant_minority', 'dirichlet'
     skew_rule: {skew_rule}{skew_params}"""
 

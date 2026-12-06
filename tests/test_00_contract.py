@@ -14,13 +14,15 @@ dependency.
 
 import functools
 import logging
+from fractions import Fraction
 from typing import Any
 
 import numpy as np
 import pytest
+from sklearn.metrics import matthews_corrcoef
 
-from clmsynth.clm_errors import InfeasibleAllocationError
 from clmsynth.clm_label_engine import generate_clm_labels, resolve_label_counts
+from clmsynth.config_tree import default
 from clmsynth.metrics import clustering_ari, clustering_mcc
 
 # ---------------------------------------------------------------------------
@@ -335,6 +337,45 @@ def cases():
 # ---------------------------------------------------------------------------
 
 
+def check_rule_placement(cfg, clusters, out, target_counts, report):
+    """Count the reserved points that must be visible after spillover."""
+    rules = cfg.get("assignment_matrix", [])
+    if cfg["matching_mode"] == "single":
+        pair = cfg["single_match"]
+        rules = [{"label": pair["label"], "clusters": [pair["cluster"]], "recall_target": 1}]
+
+    results = []
+    for index, rule in enumerate(rules):
+        label = rule["label"]
+        members = rule["clusters"]
+        recall = report["alpha"] if report.get("scope") == "global" else rule["recall_target"]
+        budget = int(target_counts[label])
+        if (cfg.get("target_metric") or {}).get("scope") == "pair":
+            # The pair solver resizes this label and reserves all of it.
+            budget = int(np.count_nonzero(out == label))
+        # A rule may round down when rules share a label budget. Spillover
+        # can add more of the same label to any of its destination clusters.
+        minimum = int(Fraction(str(recall)) * budget)
+        if cfg["matching_mode"] == "custom":
+            # A row that rounded up must also deliver that last reported point.
+            minimum = max(minimum, report["assignment_matrix"][index]["placed"])
+        counts = [np.count_nonzero((clusters == k) & (out == label)) for k in members]
+        total = sum(counts)
+        results.append(
+            ("rule_placement", total >= minimum,
+             f"label {label} in clusters {members}: got {total}, need >= {minimum}")
+        )
+        if len(members) > 1:
+            weights = ([1] * len(members) if cfg["split_rule"] == "equal"
+                       else [int(np.count_nonzero(clusters == k)) for k in members])
+            total_weight = sum(weights)
+            for k, count, weight in zip(members, counts, weights, strict=True):
+                share = minimum * weight // total_weight
+                results.append(("rule_placement", count >= share,
+                                f"label {label} in cluster {k}: got {count}, need >= {share}"))
+    return results
+
+
 def check_case(name, gkey, cfg):
     """Returns a list of (invariant, ok, detail)."""
     sizes = GEOMETRIES[gkey]
@@ -345,11 +386,6 @@ def check_case(name, gkey, cfg):
 
     try:
         out, codes = run(cfg, c, X, report=report)
-    except InfeasibleAllocationError as exc:
-        # A documented, legitimate outcome ([CLM-15x]) rather than a contract
-        # breach: this geometry cannot hold the requested budget. The failure
-        # catalogue covers those; skip the case here rather than mis-report it.
-        return [("config_feasible_as_written", False, f"skipped: {exc}")]
     except Exception as exc:  # broad by design: reporting
         return [("no_unexpected_exception", False, f"{type(exc).__name__}: {exc}")]
     res.append(("no_unexpected_exception", True, ""))
@@ -362,6 +398,9 @@ def check_case(name, gkey, cfg):
 
     # 2. row alignment
     res.append(("length_preserved", len(out) == N, f"{len(out)} != {N}"))
+    if name == "perfect":
+        res.append(("perfect_partition", np.array_equal(c, out),
+                    "each point should carry the label of its cluster"))
 
     # 3. determinism
     out2, _ = run(cfg, c, X)
@@ -373,36 +412,64 @@ def check_case(name, gkey, cfg):
         )
     )
 
-    # 4. exact marginals, only where the engine promises them
+    # 4. rule placement and, where promised, exact marginals
     promises_counts = (
         cfg.get("spillover_rule") == "proportional_to_marginal"
         and not cfg.get("competing_noise")
         and cfg["matching_mode"] in ("custom", "single", "random")
         and (cfg.get("target_metric") or {}).get("scope") != "pair"
     )
-    if promises_counts:
+    if cfg["matching_mode"] != "perfect":
         want = resolve_label_counts(cfg, N, np.random.default_rng(42))
-        got = np.bincount(out, minlength=M)
-        ok = len(want) == len(got) and np.array_equal(np.asarray(want), got)
+        if cfg["matching_mode"] in ("single", "custom") and len(out) == N:
+            res.extend(check_rule_placement(cfg, c, out, want, report))
+        if promises_counts:
+            got = np.bincount(out, minlength=M)
+            ok = len(want) == len(got) and np.array_equal(np.asarray(want), got)
+            res.append(
+                ("exact_label_counts", ok, "" if ok else f"target {list(want)} != achieved {list(got)}")
+            )
+
+    if name.startswith("competing=") and len(out) == N:
+        (entry,) = cfg["competing_noise"]
+        cluster, label = entry["cluster"], entry["label"]
+        # The matching rule takes 100 of the cluster's 200 points. Noise
+        # reserves half of the 100 remaining points, within label 2's budget.
+        expected = 50
+        reported_noise = [
+            (row["cluster"], row["label"], row["placed"])
+            for row in report.get("competing_noise", [])
+        ]
+        expected_report = [(cluster, label, expected)]
         res.append(
-            ("exact_label_counts", ok, "" if ok else f"target {list(want)} != achieved {list(got)}")
+            ("competing_noise_report", reported_noise == expected_report,
+             f"expected {expected_report}, reported {reported_noise}")
+        )
+        observed = int(np.count_nonzero((c == cluster) & (out == label)))
+        res.append(
+            ("competing_noise_placement", observed >= expected,
+             f"label {label} in cluster {cluster}: got {observed}, need >= {expected}")
         )
 
-    # 5. target metric delivered, or flagged
+    # 5. the seeded target cases in this matrix must converge
     tm = cfg.get("target_metric")
-    if tm and tm.get("scope") != "pair":
+    if name == "target_pair_mcc":
+        pair = cfg["single_match"]
+        achieved = float(matthews_corrcoef(c == pair["cluster"], out == pair["label"]))
+        tol = tm.get("tolerance", default("clm_label.target_metric.tolerance"))
+        res.append(("pair_target_met", abs(achieved - tm["value"]) <= tol,
+                    f"pair MCC {achieved:.4f} vs {tm['value']}+/-{tol}"))
+    elif tm and tm.get("scope") != "pair":
         fn = clustering_mcc if tm["type"] == "mcc" else clustering_ari
         achieved = float(fn(c, out))
-        tol = tm.get("tolerance", 0.01)
+        tol = tm.get("tolerance", default("clm_label.target_metric.tolerance"))
         within = abs(achieved - tm["value"]) <= tol
-        flagged = bool({"306", "309"} & codes)
+        miss_codes = sorted({"306", "309"} & codes)
         res.append(
             (
-                "target_met_or_flagged",
-                within or flagged,
-                ""
-                if (within or flagged)
-                else f"achieved {achieved:.4f} vs {tm['value']}+/-{tol}, no 306/309",
+                "global_target_met_without_miss_warning",
+                within and not miss_codes,
+                f"achieved {achieved:.4f} vs {tm['value']}+/-{tol}, miss codes {miss_codes}",
             )
         )
 
@@ -493,17 +560,7 @@ def test_configuration_keeps_its_contract(name, gkey, cfg):
     `check_case` already reports which invariant broke, and 41 named cases read
     better in a failure summary than ~200 fragments of them.
     """
-    results = check_case(name, gkey, cfg)
-
-    # An infeasible allocation is a documented outcome ([CLM-15x]) for a
-    # geometry that cannot hold the requested budget, not a contract breach.
-    # The old harness had no notion of a skip and recorded it as a failure,
-    # contradicting its own comment; pytest does, so this now says what was
-    # always meant.
-    if len(results) == 1 and results[0][0] == "config_feasible_as_written":
-        pytest.skip(results[0][2])
-
-    _assert_all_hold(results, f"case {name!r} on geometry {gkey!r}")
+    _assert_all_hold(check_case(name, gkey, cfg), f"case {name!r} on geometry {gkey!r}")
 
 
 @pytest.mark.parametrize("geometry_key", sorted(GEOMETRIES), ids=sorted(GEOMETRIES))

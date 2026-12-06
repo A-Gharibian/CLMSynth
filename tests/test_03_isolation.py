@@ -14,10 +14,8 @@ What is checked, in order:
                        handed, or a second call with the same object resolves
                        zero datasets. mypy guards the suite block itself
                        (typed Mapping); this guards the lists inside it.
-  run-folder ownership `build_run_dir` creates the name it returns, and never
-                       returns the same name twice. Finding N2 (check-then-act)
-                       was closed in 0.6.3; both halves are now guarantees
-                       rather than one guarantee and one characterization.
+  run-folder ownership `build_run_dir` atomically creates the name it returns,
+                       and never returns the same name twice.
   module-level state   Every registry (`CODES`, `SOURCES`, `SOURCE_METADATA`,
                        `_METRIC_FUNCS`, ...) is byte-identical after a real run.
   logging ownership    Importing the package configures nothing. The console
@@ -38,6 +36,7 @@ What is checked, in order:
 
 """
 
+import copy
 import json
 import logging
 import os
@@ -49,7 +48,6 @@ import numpy as np
 import pytest
 
 import clmsynth.__main__
-import clmsynth._extras.visualization
 from clmsynth import dataset_sources, run_pipeline
 from clmsynth._input_sources import dataset_cache, fabricated_generator
 from clmsynth._run_folders import build_run_dir
@@ -64,7 +62,7 @@ IMPORT_ROOT = str(Path(clmsynth.__file__).resolve().parents[1])
 
 def run_isolated(code: str) -> subprocess.CompletedProcess[str]:
     prelude = f"import sys\nsys.path.insert(0, {IMPORT_ROOT!r})\n"
-    return subprocess.run([sys.executable, "-I", "-c", prelude + code],
+    return subprocess.run([sys.executable, "-I", "-B", "-c", prelude + code],
                           capture_output=True, text=True, check=False)
 
 
@@ -159,16 +157,21 @@ def test_run_pipeline_does_not_mutate_the_callers_config(tmp_path):
     # Asserted behaviourally. This was previously checked by reading the function
     # source with `inspect.getsource` and searching for the literal text.
     config = pipeline_config(tmp_path)
-    before = {
-        k: list(v) if isinstance(v, list) else v for k, v in config["fabricated_data_suite"].items()
+    config["label_generation"]["clm_label"] = {
+        "num_classes": 4,
+        "balance": "balanced",
+        "matching_mode": "custom",
+        "assignment_matrix": [{"clusters": [0, 1], "label": 0, "recall_target": 0.8}],
+        "competing_noise": [{"cluster": 2, "label": 1, "share": 0.3, "favors": "random"}],
     }
+    before = copy.deepcopy(config)
 
     csv_dir, png_dir, txt_dir = tmp_path / "csv", tmp_path / "png", tmp_path / "txt"
     for d in (csv_dir, png_dir, txt_dir):
         d.mkdir()
     assert run_pipeline("fabricated_data", config, csv_dir, png_dir, txt_dir) == 1
 
-    assert config["fabricated_data_suite"] == before, "run_pipeline mutated the caller's config"
+    assert config == before, "run_pipeline mutated the caller's config"
 
 
 # ---------------------------------------------------------------------------
@@ -258,39 +261,34 @@ def test_module_level_registries_survive_a_run_unchanged(tmp_path):
 def test_importing_the_package_configures_no_logging():
     """A library must not reconfigure the logging of the process it is imported into.
 
-    Every module logs to `clmsynth.<module>`, so `clmsynth` is the logger a
-    package-level handler or filter would be attached to. It must stay bare:
-    a caller embedding this in their own program keeps their handlers, their
-    format and their levels, and gets our records through ordinary propagation.
-
-    Robust to test ordering on purpose. `configure_cli_logging` attaches to the
-    ROOT handlers, so another test calling it cannot make this one pass or fail
-    by accident.
+    Every module logs to `clmsynth.<module>`, so both the root logger and
+    `clmsynth` must stay bare when `clmsynth` or `clmsynth.__main__` is imported
+    in a fresh interpreter: a caller embedding this in their own program keeps
+    their handlers, their format, and their levels.
     """
-    import clmsynth  # noqa: F401  (the import is the thing under test)
-
-    package_logger = logging.getLogger("clmsynth")
-    assert package_logger.handlers == [], (
-        f"importing clmsynth installed handlers: {package_logger.handlers}"
+    probe = (
+        "import logging\n"
+        "root = logging.getLogger()\n"
+        "handler = logging.StreamHandler()\n"
+        "handler.setLevel(logging.ERROR)\n"
+        "handler.addFilter(logging.Filter('example'))\n"
+        "root.setLevel(logging.WARNING)\n"
+        "root.addHandler(handler)\n"
+        "def root_state():\n"
+        "    return (root.level, tuple(root.filters),\n"
+        "            [(h, h.level, h.formatter, tuple(h.filters)) for h in root.handlers])\n"
+        "before = root_state()\n"
+        "import clmsynth, clmsynth.__main__\n"
+        "pkg = logging.getLogger('clmsynth')\n"
+        "assert root_state() == before, 'import changed the root logger'\n"
+        "assert pkg.level == logging.NOTSET and not pkg.handlers and not pkg.filters\n"
     )
-    assert package_logger.filters == [], (
-        f"importing clmsynth installed filters: {package_logger.filters}"
-    )
+    result = run_isolated(probe)
+    assert result.returncode == 0, result.stderr
 
 
 def test_configure_cli_logging_is_idempotent(monkeypatch):
-    """Two calls must not stack two filters.
-
-    A second SingleLineFilter would escape the backslash the first one wrote,
-    turning a neutralized newline into a doubled escape, and growing on every
-    further call. The console scripts each call this once today, but nothing
-    stops a caller driving two of them in one process.
-
-    The root logger's handler list is swapped for a private one first. Calling
-    the real thing against the session's own handlers would attach the filter to
-    pytest's capture handler and leave it there for every test that ran
-    afterward.
-    """
+    """CLI entry points called in one process share one filter per handler."""
     probe = logging.NullHandler()
     monkeypatch.setattr(logging.getLogger(), "handlers", [probe])
 
@@ -308,8 +306,8 @@ def test_configure_cli_logging_is_idempotent(monkeypatch):
 
 def test_importing_main_loads_no_plotting_stack():
     """Importing the pipeline must not load matplotlib."""
-    # Subprocess: conftest imports matplotlib session-wide. -I (isolated) ignores
-    # PYTHONPATH: an IDE's plot support puts a sitecustomize.py on it that imports
+    # A fresh subprocess can observe imports before any other test runs. -I
+    # ignores PYTHONPATH: an IDE's plot support puts a sitecustomize.py on it that imports
     # matplotlib at interpreter start (PyCharm's "Show plots in tool window"), which
     # the child would otherwise inherit and blame on clmsynth.__main__.
     probe = (
@@ -333,7 +331,7 @@ def test_importing_main_loads_no_plotting_stack():
     assert not loaded, f"importing clmsynth.__main__ loaded the plotting stack: {loaded}"
 
 
-def test_a_no_viz_run_never_reaches_the_plotter(tmp_path, monkeypatch):
+def test_a_no_viz_run_never_reaches_the_plotter(tmp_path, monkeypatch, visualization):
     """`render_plots=False` reaches no plotting call."""
     calls = []
 
@@ -341,7 +339,7 @@ def test_a_no_viz_run_never_reaches_the_plotter(tmp_path, monkeypatch):
         calls.append(1)
         return True
 
-    monkeypatch.setattr(clmsynth._extras.visualization, "plot_feature_scatter", record)
+    monkeypatch.setattr(visualization, "plot_feature_scatter", record)
 
     def run(name, render_plots):
         dirs = [tmp_path / name / d for d in ("csv", "png", "txt")]
@@ -364,7 +362,7 @@ def test_a_no_viz_run_never_reaches_the_plotter(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     "flags,renders", [([], True), (["--no-viz"], False)], ids=["default", "no-viz"]
 )
-def test_the_no_viz_flag_reaches_the_pipeline(tmp_path, monkeypatch, flags, renders):
+def test_the_no_viz_flag_reaches_the_pipeline(tmp_path, monkeypatch, visualization, flags, renders):
     """The CLI flag reaches `run_pipeline`: driven through `main()`, not the argument."""
     calls = []
 
@@ -372,7 +370,7 @@ def test_the_no_viz_flag_reaches_the_pipeline(tmp_path, monkeypatch, flags, rend
         calls.append(1)
         return True
 
-    monkeypatch.setattr(clmsynth._extras.visualization, "plot_feature_scatter", record)
+    monkeypatch.setattr(visualization, "plot_feature_scatter", record)
     config_path = tmp_path / "cfg.json"
     config_path.write_text(json.dumps(pipeline_config(tmp_path / "out")), encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["clmsynth", str(config_path), *flags])

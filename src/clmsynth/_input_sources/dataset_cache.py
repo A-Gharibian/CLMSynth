@@ -178,6 +178,9 @@ def _versions(source: Source) -> dict[str, str | None]:
 
     found: dict[str, str | None] = {
         "clmsynth": __version__, "numpy": np.__version__, "pandas": pd.__version__}
+    if source.key == "clustbench":
+        # Older fetches could cache only part of the source's reference labelings.
+        found["clustbench_fetch"] = "2"
     if source.needs is not None:
         for package in (source.needs, *_requirements(source.needs)):
             found.setdefault(package, _installed(package))

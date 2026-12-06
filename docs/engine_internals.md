@@ -13,7 +13,7 @@ which) plus, optionally, the point coordinates `X`, and produces a second label
 fully specified by a `clm_label` config rather than measured after the fact.
 
 The engine is a set of pure functions: one
-top-level entry point, `generate_clm_labels(cluster_labels, coords, cfg, *, rng)`,
+top-level entry point, `generate_clm_labels(cluster_labels, coords, cfg, *, report=None, rng=None)`,
 composes the stages below and returns a `pandas.Series` of length `N`, values in
 `{0,...,M-1}`. Everything is deterministic under the one seed `rng` gives: an int is
 that seed, another value gives one drawn from `numpy.random.default_rng(rng)`, and
@@ -224,9 +224,11 @@ Under `random` the block is neither read nor validated (`[CLM-311]`).
 Placement by distance or by a feature needs at least two features: one-feature
 data, data without features and a dataset that lacks an entry's column are
 `[CLM-125]`, judged per dataset, so that dataset is skipped and the run goes on.
-The engine takes `coords` as an array, so `LabelGenerator.apply` hands it the
-column names; a direct `generate_clm_labels` call has none and refuses the block
-with `[CLM-125]`.
+In 0.8.0, use `generate_additional_labels` with a `DatasetContext` for named
+features. `LabelGenerator.apply` passes the context's column names to the engine
+through the private `_feature_columns` key. A direct `generate_clm_labels` call
+with unnamed coordinates raises `[CLM-125]` for active feature dependence.
+Numeric feature selectors raise `[CLM-141]`.
 
 **Key invariant:** placement operates strictly after allocation. The
 cluster--label contingency table, and therefore MCC and ARI, is fixed by

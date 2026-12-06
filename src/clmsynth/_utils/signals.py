@@ -3,6 +3,7 @@
 """SIGTERM as an exception, so a run cleans up when a scheduler cancels the job."""
 
 import signal
+import threading
 from collections.abc import Generator
 from contextlib import contextmanager
 
@@ -20,7 +21,10 @@ def _raise_terminated(signum: int, frame: object) -> None:
 
 @contextmanager
 def sigterm_raises() -> Generator[None, None, None]:
-    """A SIGTERM inside the block raises Terminated; the handler before it returns after."""
+    """Turn SIGTERM into Terminated while a run is on the main thread."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
     previous = signal.signal(signal.SIGTERM, _raise_terminated)
     try:
         yield

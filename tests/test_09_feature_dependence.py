@@ -50,7 +50,6 @@ from clmsynth import (
 from clmsynth._config_gen import config_wizard as wizard
 from clmsynth._config_gen.generate_config import generate_base_config
 from clmsynth._config_gen.questions import SCHEMA
-from clmsynth._extras.visualization import _clm_info_text
 from clmsynth._single_run import _exit_status
 from clmsynth.clm_errors import CODES
 from clmsynth.labeling import LabelGenerator
@@ -463,19 +462,15 @@ def test_each_column_of_a_run_follows():
         assert (column(context, i)[ranked(frame, 0, "f1", PLACED)] == 0).all()
 
 
-def test_a_direct_call_works_or_refuses_but_never_ignores_the_entry():
-    """A direct call follows the entry or refuses with a code: an entry is never
-    dropped without a word."""
+def test_a_direct_call_with_an_unnamed_array_refuses_feature_dependence():
+    """The current direct API requires a DatasetContext for named features."""
     frame = blobs()
     truth = frame["GroundTruth_labels0"].to_numpy()
     coords = frame[["f1", "f2", "f3"]].to_numpy()
     clm = custom(feature_dependence=[entry()])
-    try:
-        labels = generate_clm_labels(truth, coords, clm, rng=1).to_numpy()
-    except (ValueError, MissingConfigKey) as e:
-        assert getattr(e, "code", None) is not None
-        return
-    assert (labels[ranked(frame, 0, "f1", PLACED)] == 0).all()
+    with pytest.raises(ValueError, match=r"^\[CLM-125\].*array without column names") as caught:
+        generate_clm_labels(truth, coords, clm, rng=1)
+    assert getattr(caught.value, "code", None) == 125
 
 
 def test_a_read_only_feature_entry_is_accepted():
@@ -837,8 +832,8 @@ def test_running_the_saved_config_repeats_the_run(tmp_path):
 # What the plots and clmsynth-config show
 # ---------------------------------------------------------------------------
 
-def test_the_plot_panel_has_one_line_for_it():
-    text = _clm_info_text(custom(feature_dependence=[entry(feature="Feature_3")]))
+def test_the_plot_panel_has_one_line_for_it(visualization):
+    text = visualization._clm_info_text(custom(feature_dependence=[entry(feature="Feature_3")]))
     assert "Feature_3" in text
 
 

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # clm_errors.py
 """
-Central registry of CLM engine diagnostics: reference Manual/troubleshooting.tex.
+Central registry of CLM engine diagnostics.
+See docs/sources/manual/CLMSynth_configuration_troubleshooting.tex.
 
 Bands::
 
@@ -54,7 +55,7 @@ class MissingConfigKey(KeyError):
 
 
 def _listed(setting: str) -> str:
-    """A clm_label setting's choices as a "Supported: ..." list prints them."""
+    """Format a ``clm_label`` setting's choices as a comma-separated list for ``Supported: ...``."""
     return ", ".join(choices(f"clm_label.{setting}"))
 
 
@@ -101,18 +102,12 @@ CODES: Final[Mapping[int, str]] = {
          "feature_dependence and any competing_noise favors 'core'/'boundary'.",
     126: "num_classes must be an integer between 1 and {max_val} (got {M}).",
     127: "the dataset's cluster count K={K} exceeds the supported maximum of {max_val}.",
-    128: "spillover_rule 'concentrated': concentrated_labels must be a LIST of integer "
-         "label ids, each in 0..{hi}; got {given!r}. Values reaching the output "
-         "unchecked would put labels in the dataset that num_classes never declared. "
-         "Note a bare number is not a shorthand for a list: numpy reads it as a RANGE, "
-         "scattering the remainder over that many labels, the opposite of "
-         "'concentrated'. A non-integer (e.g. 1.5) is silently truncated on write, so "
-         "it is rejected rather than guessed.",
+    128: "spillover_rule 'concentrated': concentrated_labels must be a list of integer "
+         "label ids, each in 0..{hi}; got {given!r}. A bare number is not a list, and "
+         "a non-integer such as 1.5 is refused rather than truncated.",
 
     129: "centroid_dependence: favors must be 'core' or 'boundary', got {favors!r}. "
-         "Matching is case-sensitive and exact; any other value would silently be "
-         "treated as 'boundary', placing labels at the cluster rim when the core was "
-         "intended.",
+         "Matching is case-sensitive and exact.",
 
     130: "target_metric.scope 'pair' is incompatible with {what}. The closed-form "
          "construction sizes label {label} so that ALL of it sits inside cluster "
@@ -122,31 +117,25 @@ CODES: Final[Mapping[int, str]] = {
          "pool for the target label is empty by construction), keep competing_noise off "
          "label {label}, or switch to scope 'global'.",
 
-    131: "skew_params: {problem}. These are read only when 'balance' is not 'balanced' "
-         "and no explicit 'proportions' are given. Out-of-range values mostly do NOT "
-         "crash there: they produce NEGATIVE label counts that still sum to N, so "
-         "largest-remainder rounding is satisfied, nothing downstream objects, and the "
-         "run delivers a labeling nobody asked for. Valid ranges: geometric 'ratio' "
+    131: "skew_params: {problem}. These are read only when 'balance' is 'unbalanced' "
+         "and no explicit 'proportions' are given. Valid ranges: geometric 'ratio' "
          ">= 0; dominant_minority 'dominant_share' in [0, 1] and 'dominant_index' an "
          "integer in 0..{hi}, with num_classes >= 2; dirichlet 'alpha' > 0 and below "
-         "about 1.8e308 / num_classes. Omit "
-         "skew_params entirely to take the documented defaults.",
+         "about 1.8e308 / num_classes. Omit skew_params entirely to take the "
+         "documented defaults.",
 
     132: "balance must be 'balanced' or 'unbalanced', got {balance!r}. Matching is "
-         "case-sensitive and exact; any other value would silently be read as "
-         "'unbalanced', so a typo of 'balanced' would deliver the proportions it was "
-         "meant to ignore. Omit the key for the default, 'balanced'; a valueless "
-         "`balance:` is not the default.",
+         "case-sensitive and exact. Omit the key for the default, 'balanced'; a "
+         "valueless `balance:` is not the default.",
 
     133: "the dataset cannot be labelled: {problem}. Every point needs one cluster id, "
          "the ids must be integers, and coords, when given, needs one row per point.",
 
     141: "{key} must be {expected}, got {value!r}. Values are not converted: YAML reads "
-         "true/yes/no as booleans and .nan/.inf as numbers, and each was accepted as "
-         "something else (true as 1, a quoted \"false\" as on, NaN past every range "
-         "check, a mapping's keys as its values).",
+         "true/yes/no as booleans and .nan/.inf as numbers, and a quoted \"false\" "
+         "stays text.",
 
-    # One code, two blocks; {where} names which. Precedent: 104, 207.
+    # One code, two blocks; {where} names which.
     142: "{where}: cluster {cluster} is named more than once for label {label}. Each "
          "cluster is named once per label, so that one entry states how much of the "
          "label it holds, rather than a sum to work out: {fix}",
@@ -198,8 +187,7 @@ CODES: Final[Mapping[int, str]] = {
     304: "spillover_rule {rule!r}: the delivered label counts {achieved} differ from their "
          "targets {target}. 'proportional_to_marginal' refills every label to its target; "
          "'uniform' and 'concentrated' do not.",
-    # One code, two blocks and several causes; {where} names the block, {cause} the
-    # cause. Precedent: 104, 131, 142.
+    # One code, two blocks and several causes; {where} names the block, {cause} the cause.
     305: "{where}: entry {entry} {effect}: {cause}.",
     306: "target_metric: did not converge within tolerance after {n_iter} of {max_iter} "
          "iterations. "

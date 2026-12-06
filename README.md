@@ -1,7 +1,6 @@
 <!--suppress SpellCheckingInspection -->
 # Cluster–label matched dataset synthesizer
 
-
 [![PyPI](https://img.shields.io/pypi/v/clmsynth)](https://pypi.org/project/clmsynth/)
 [![Release](https://img.shields.io/github/v/release/A-Gharibian/CLMSynth?include_prereleases&sort=semver)](https://github.com/A-Gharibian/CLMSynth/releases)
 [![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-blue)](https://github.com/A-Gharibian/CLMSynth/blob/main/pyproject.toml)
@@ -11,12 +10,12 @@
 [![Cite](https://img.shields.io/badge/cite-CITATION.cff-blueviolet)](https://github.com/A-Gharibian/CLMSynth/blob/main/CITATION.cff)
 
 CLMSynth is a synthetic dataset and label generator for benchmarking semi-supervised
-learning, algorithms and cluster–label matching metrics. It enables researchers to generate
+learning algorithms and cluster–label matching metrics. It enables researchers to generate
 class labels with a specified target (Adjusted Rand Index or MCC) relative to cluster
 assignments, including scenarios with different numbers of classes and clusters.
 
 A generated dataset carries the original features, the ground-truth cluster IDs, and one or more synthetic
-labels whose relationship to those clusters is characterized by user-defined configuration.
+labels whose relationship to those clusters is characterized by a user-defined configuration.
 
 ## Install
 
@@ -36,7 +35,7 @@ PyYAML, which reads and writes config files other than `.json`; the wizard and
 writes a runnable config, which is the entry point that needs no files from the
 repository. `clmsynth-config` renders a config from a payload file
 instead; the repository's `docs/examples/` holds one, `hepta_payload.yaml`, and an
-offline config, `example_config.json`. Neither package ships them.
+offline config, `example_config.json`. The package ships neither of them.
 
 Working on CLMSynth itself, from a clone:
 
@@ -49,10 +48,9 @@ Or as a conda environment:
 
 ```bash
 conda env create -f environment.yml
-
 conda activate clmsynth
+```
 -->
-
 
 Optional, depending on which source/utility you use:
 
@@ -60,15 +58,13 @@ Optional, depending on which source/utility you use:
 pip install git+https://github.com/CN-TU/mdcgenpy    # only needed for data_source: "mdcgen"
 ```
 
-## Use directly 
+## Use directly
 
 **CLMSynth** integrates with both downstream and upstream Python pipelines,
 and can run without a config file (`load_config` is the only thing that reads one).
 For example, you can run: `your algorithm → CLMSynth → measure → tune the
-algorithm`; The engine is one pure function of two arrays, a dictionary, and a seed.
+algorithm`. The engine is a pure function of two arrays, a dictionary, and a seed.
 The dictionary below (from the `clm_label` documented in the manual) runs directly:
-
-
 ```python
 import numpy as np
 from clmsynth import generate_clm_labels, clustering_mcc
@@ -92,34 +88,34 @@ for target in (0.2, 0.4, 0.6, 0.8):
 
 For several labels attached to one dataset rather than one label per call, the route
 is `build_context` → `generate_additional_labels` → `DatasetContext.to_dataframe`,
-which ends in a frame of features, `Cluster_n` and `Label_n` columns. A fetcher's
+which ends in a frame of features, with `Cluster_n` and `Label_n` columns. A fetcher's
 frame is only a `DataFrame` carrying a `GroundTruth_*` column so that a
-local array can be built without going through the datasource route.
+local array can be built without going through the data source route.
 
 ### Diagnostics
 Every error and warning the engine raises carries a `[CLM-###]` code
-(`1xx` config `ValueError`, `15x` `InfeasibleAllocationError`, `2xx` `MissingConfigKey` (a `KeyError` subclass), and `3xx` Warnings),
+(`1xx` config `ValueError`, `15x` `InfeasibleAllocationError`, `2xx` `MissingConfigKey` (a `KeyError` subclass), and `3xx` warnings),
 defined in `clm_errors.py`. The full catalog is available in the CLMSynth
 User Manual under the *Configuration Troubleshooting Reference* section. Each code
 has a reproducible case in `docs/troubleshooting_catalog/`, a YAML config and the
-log it produced; running and reproducing  the catalogue needs the `yaml` extra.
+log it produced; running and reproducing the catalog needs the `yaml` extra.
 
-An invalid configuration 1xx error aborts the whole run for every dataset except:
+An invalid configuration 1xx error aborts the whole run for every dataset except
 [CLM-102/105/119/125/127/133], which are raised against each dataset's own cluster count,
-cluster IDs or feature columns, so a failure of configuration for one dataset does not apply to a batch of datasets.
+cluster IDs, or feature columns, so a configuration failure for one dataset does not apply to a batch of datasets.
 [CLM-120] (no recall level of a `target_metric` fits a dataset) leaves only that dataset's
 label out: the dataset is still written, and the run continues. So does [CLM-154], a
 `target_metric` with `strict: true` that misses its tolerance.
 A missing required key (2xx) stops the run too: such a key has no default, so no dataset
-can be labelled.
-For byoc, [CLM-104] and [CLM-105] are additionally checked across the whole batch before
+can be labeled.
+For BYOC, [CLM-104] and [CLM-105] are additionally checked across the whole batch before
 any work begins, so an ID mismatch refuses the run before a file is written and names
 every erroneous dataset; everything else is reported per dataset, and the run continues.
 
-**Diagnostics are either exceptions or logged (but not returned).** 
+**Diagnostics are either exceptions or logged (but not returned).**
 For example, requesting `mcc: 0.9` against clusters of 300/200/100 returns an ordinary `Series` of the right
 length with the right label counts but with the achieved MCC of `0.5196`, which is
-the same solution if `0.6` was requested as a target. The result logs and plots report the achieved target.
+the same solution obtained if `0.6` were requested as a target. The result logs and plots report the achieved target.
 
 | band                                | is           | how you read the code                             |
 |-------------------------------------|--------------|---------------------------------------------------|
@@ -132,13 +128,13 @@ For troubleshooting the warnings and exceptions, refer to the troubleshooting se
 
 **The wizard:** run `clmsynth-wizard`. It asks a question for every setting,
 writes the config as YAML or JSON,
-and can run the pipeline. Works for every source, including user-provided (`byoc`) data.
+and can run the pipeline. It works for every source, including user-provided (`byoc`) data.
 CLMSynth is fully functional from a config file; the wizard helps to *create* one.
 
-1. How to generate a config (edit a copy of `docs/examples/hepta_payload.yaml`, or pass
+1. Generate a config (edit a copy of `docs/examples/hepta_payload.yaml`, or pass
    your own file). The example payload labels `fcps/hepta` [[4]](#references) from `clustbench`: 212 points
    in 3-D, 7 clusters, one rule per cluster. The `clm_label` block is checked with the
-   engine's own checks before it is written; what needs the dataset is checked by the run.
+   engine's own checks before it is written; validation requiring the dataset is performed during the run.
    ```bash
    clmsynth-config docs/examples/hepta_payload.yaml   # writes test_data_config.yaml
    clmsynth-config my_payload.yaml    # or your own payload (and optionally an output path)
@@ -165,14 +161,14 @@ CLMSynth is fully functional from a config file; the wizard helps to *create* on
    from clmsynth.__main__ import main
    main()
    ```
-   then run `run_clmsynth.py` with the usual `clmsynth` arguments.
+   Then run `run_clmsynth.py` with the usual `clmsynth` arguments.
    A single run draws the plots whenever matplotlib is installed; a batch draws them only with
    `--viz`, which exits 1 when matplotlib is not installed or cannot be imported. A folder adds the configs directly inside
    it, sorted by name, and must hold one format only (`.json`, or `.yaml`/`.yml`); a folder holding
    run folders is refused. A config named twice, however its path is written, runs once.
-   In a batch every config is a run of its own:
+   In a batch, every config is a run of its own:
    `--jobs` (default 1) sets how many run at once. Above 1, each run gets `OMP_NUM_THREADS`,
-   `OPENBLAS_NUM_THREADS` and `MKL_NUM_THREADS` of 1 unless you set them, so the runs do not each start a thread per core. A SIGTERM to the batch process alone starts no further config and lets the running ones finish.
+   `OPENBLAS_NUM_THREADS`, and `MKL_NUM_THREADS` of 1 unless you set them, so the runs do not each start a thread per core. A SIGTERM to the batch process alone starts no further configs and lets the running ones finish.
 
 ## Output
 
@@ -206,18 +202,20 @@ OUTPUT/{YYYYMMDD}_{HHMMSS}_{Source}/
   keeps it, with the config and the log of why it failed.
 - **Exit status:**
   - 0: every dataset written with all its labels.
-  - 1: nothing written, for a reason beyond the config: a dataset with missing source (a failed download; a data CSV that is unreadable
-    or refused by byoc's import checks, an output folder
+  - 1: nothing written, for a reason beyond the config: a dataset with a missing source (such as a failed download), a data CSV that is unreadable
+    or refused by BYOC's import checks, an output folder
     that cannot be created, PyYAML missing for a `.yaml` config, matplotlib
-    missing for `--viz` or a system crash.
+    missing for `--viz`, or a system crash.
   - 2: the command line or the config is wrong: a usage error, a missing or
     malformed config, a folder of configs that is refused, `batteries` or `datasets` unset or naming what the
-    source does not understand, a missing required key (`[CLM-2xx]`) or a `[CLM-1xx]` refusal. `clmsynth-config` exits 2 for a payload that is missing, malformed or of the wrong shape.
+    source does not understand, a missing required key (`[CLM-2xx]`) or a `[CLM-1xx]` refusal. `clmsynth-config` exits 2 for a payload that is missing, malformed, or of the wrong shape.
   - 3: incomplete: some datasets written, others skipped or without all their
     labels.
-  - 130 interrupted (Ctrl-C or SIGINT), 143 terminated (SIGTERM).
+  - 130: interrupted (Ctrl-C or SIGINT), 143: terminated (SIGTERM).
 
-  Any other status (as far as checked) comes from the shell, the scheduler or a wrapper such as `timeout` or `xargs`; a `[CLM-nnn]` code with the same number is unrelated. A batch reads its configs as a run reads its datasets: 0 when every config exited 0, 3 when some wrote their datasets and others did not, otherwise 1, or 2 when every config exited 2.
+  BYOC exits 2 if a requested dataset name is unknown at selection time, but if a selected CSV becomes unavailable during processing, it exits 1 when nothing was written or 3 when another dataset was written.
+
+  Any other status (as far as checked) comes from the shell, the scheduler, or a wrapper such as `timeout` or `xargs`; a `[CLM-nnn]` code with the same number is unrelated. A batch reads its configs as a run reads its datasets: 0 when every config exited 0, 3 when some wrote their datasets and others did not, otherwise 1, or 2 when every config exited 2.
 - **Column naming:** ground-truth class labeling such as `Cluster_0`, `Cluster_1`, …
   (by position, `source_labeling: labels0` surfaces as `Cluster_0`); generated
   labels become `Label_0`, `Label_1`, … (0-indexed, one per `n_labels`).
@@ -227,10 +225,10 @@ OUTPUT/{YYYYMMDD}_{HHMMSS}_{Source}/
 ### Data sources
 
 - **`clustbench`**, geometries from Gagolewski's **A Framework for Benchmarking Clustering Algorithms**
-  [[1]](#references), downloaded when a run uses this source from the framework's data repository
-  (`clustering-data-v1`, v1.1.0). CLMSynth neither ships nor imports any of it; the source key is named after the
+  [[1]](#references), downloaded from the framework's data repository (`clustering-data-v1`, v1.1.0)
+  when a run uses this source. CLMSynth neither ships nor imports any of it; the source key is named after the
   framework's own Python package, `clustbench`. Every available reference labeling (`labels0`, `labels1`, …) is
-  fetched. Cite [[1]](#references), the suite version and each dataset's own references.
+  fetched. Cite [[1]](#references), the suite version, and each dataset's own references.
 - **`mdcgen`**, fully synthetic geometries via `mdcgenpy` [[2]](#references).
   Use when specific properties (dimensionality, overlap, outliers) are needed that the clustering-benchmarks
   datasets may not cover. Its presets, by battery:
@@ -243,13 +241,13 @@ OUTPUT/{YYYYMMDD}_{HHMMSS}_{Source}/
   | `noise_dims`  | `noise_5d_2n` (two noise features in every cluster), `noise_5d_per_cluster` (noise features chosen per cluster)                                                            |
   | `varied`      | `sizes_2d_4c`, `min_size_3d_6c`, `ki_coeff_3d_6c` (cluster sizes), `mixed_dist_2d_3c` (a distribution per cluster), `correlated_3d_4c`, `axis_aligned_2d_4c` (no rotation) |
 
-  A preset is the arguments of mdcgenpy's `ClusterGenerator`, and any other key of `mdcgen_suite` goes on to it
-  under mdcgenpy's own name, such as `n_samples`, `n_feats`, `compactness_factor`, `outliers` or `n_noise`.
+  A preset defines the arguments for mdcgenpy's `ClusterGenerator`, and any other key of `mdcgen_suite` goes to it
+  under mdcgenpy's own name, such as `n_samples`, `n_feats`, `compactness_factor`, `outliers`, or `n_noise`.
   mdcgenpy labels its outliers `-1`, which a run reads as one more cluster: a dataset has them only where the
   preset or `mdcgen_suite.outliers` names a count. The summary `.txt` of an `mdcgen` dataset records which features
   carry cluster structure and which are noise.
 - **`fabricated_data`**, the default `data_source`, offline. Cluster IDs are integers `0..K-1`, as in the other generated sources;
-  the generator's readable class names are mapped to codes on import. The `labels_only_4class` preset emits 
+  the generator's readable class names are mapped to codes on import. The `labels_only_4class` preset emits
   **cluster IDs with no feature columns at all**, a valid CLM run, since recall, balance, allocation, and spillover
   do not need feature values.
 - **`byoc`**, bring-your-own-clusters: your own CSV with feature columns and one cluster-id column (see below).
@@ -259,20 +257,20 @@ OUTPUT/{YYYYMMDD}_{HHMMSS}_{Source}/
 A batch keeps each `clustbench` and `mdcgen` dataset it fetches and reads it back the next
 time, so a sweep downloads or generates each dataset once, apart from runs that start
 together and fetch the same one; `--no-cache` turns this off. A single run uses the cache
-only with `--cache`. A fetch that warned, such as a download short of a labeling, is not kept.
-from the cache. An entry belongs to its source, battery, dataset, `<source>_suite` keys (a
+only with `--cache`. A fetch that warned, such as a download short of a labeling, is not kept in the cache.
+An entry belongs to its source, battery, dataset, `<source>_suite` keys (a
 clustbench `base_url`, an mdcgen key) and, for `mdcgen`, the seed; one kept by another
-version of clmsynth, numpy, pandas or mdcgenpy is fetched again. `byoc` and
+version of `clmsynth`, `numpy`, `pandas`, or `mdcgenpy` is fetched again. `byoc` and
 `fabricated_data` are never cached.
 
 The cache is in `CLMSYNTH_CACHE_DIR` when it is set, otherwise in `~/.cache/clmsynth` on Linux
-(`$XDG_CACHE_HOME/clmsynth` when set), `~/Library/Caches/clmsynth` on macOS and
+(`$XDG_CACHE_HOME/clmsynth` when set), `~/Library/Caches/clmsynth` on macOS, and
 `%LOCALAPPDATA%\clmsynth\Cache` on Windows. Nothing is removed on its own, and the folder is
 safe to delete at any time.
 
 ### Bring-your-own-clusters (`byoc`)
 
-Point the pipeline at your own CSV, feature columns with **exactly one** cluster-id column, and it generates CLM labels 
+Point the pipeline at your own CSV containing feature columns with **exactly one** cluster-id column, and it generates CLM labels
 against *your* clusters:
 
 ```yaml
@@ -298,37 +296,37 @@ label_generation:
 
 - Every column other than `cluster_column` becomes a feature unless `tag_columns` names it
   (original names are kept, so plot axes show them as imported). Features must be numeric;
-   a non-numeric column that is not declared a tag **rejects the file**.
+  a non-numeric column that is not declared a tag **rejects the file**.
 - **`tag_columns`** lists columns that travel with the data without entering the CLM matching: an outcome variable,
-  a second labeling from another method, an identifier. They are copied to the output CSV unchanged, are excluded from
+  a second labeling from another method, or an identifier. They are copied to the output CSV unchanged, are excluded from
   the geometry and from `standardize`, and need not be numeric.
 - One `cluster_column` is required; the run is **rejected** (logged, dataset skipped) if it is missing or names
   more than one column.
 - `standardize: true` min-max rescales the features to `[0, 1]` at import, applied once, before both the
-   geometry/centroid math and the written CSV. Off by default.
+  geometry/centroid math and writing the CSV. Off by default.
 - Cluster IDs are integers, in the file and wherever the config names a cluster (`single_match`,
-  `assignment_matrix`, `competing_noise`); `1.0`, `"C1"` or `true` is refused (`[CLM-133]` in the file,
-  `[CLM-141]` in the config). The column's name is free.
+  `assignment_matrix`, `competing_noise`); `1.0`, `"C1"`, or `true` is refused (`[CLM-133]` in the file,
+  `[CLM-141]` in the config). Any column name is allowed.
 - **[repliclust](https://repliclust.org)** datasets are supported through `byoc`, not as a source of their own.
   Run repliclust yourself, save each dataset as a CSV of its
-  features plus the cluster ids in one column (repliclust's integer ids `0..K-1` are accepted as they are), and
+  features plus the cluster IDs in one column (repliclust's integer IDs `0..K-1` are accepted as they are), and
   list the file stems under `byoc_suite.datasets`. A cluster of one or two points, which repliclust can produce
   with a small `n_samples` and a large `imbalance_ratio`, is refused.
 
 ### `matching_mode` reference
 
-- `perfect`, fixed cluster↔label bijection; label counts are forced to the paired cluster sizes. 
-   Requires `num_classes == K`. `balance`, `proportions`, `skew_rule` and `skew_params` are
-   neither read nor validated (`[CLM-302]` warns when any is set).
-- `single` routes label `l*`'s point budget into cluster `k*`. 
-   **Note:** the current implementation places up to `recall_target × m_{l*}` points of `l*` into `k*`,
-   so it requires `|k*| ≥ m_{l*}`.
-- `random`, labels drawn from the resolved proportions, ignoring cluster structure entirely.
-   `centroid_dependence` and `feature_dependence` are ignored there (`[CLM-311]`), so data
-   without features runs.
-- `custom`, one or more explicit `assignment_matrix` rules, each routing a `recall_target` 
-   fraction of one label's points into a set of clusters. Supports surjective (many clusters → one label),
-   partial, and overlapping alignments. Unclaimed cluster capacity follows `spillover_rule`.
+- `perfect`: fixed cluster↔label bijection; label counts are forced to the paired cluster sizes.
+  Requires `num_classes == K`. `balance`, `proportions`, `skew_rule`, and `skew_params` are
+  neither read nor validated (`[CLM-302]` warns when any is set).
+- `single`: routes label `l*`'s point budget into cluster `k*`.
+  **Note:** the current implementation places up to `recall_target × m_{l*}` points of `l*` into `k*`,
+  so it requires `|k*| ≥ m_{l*}`.
+- `random`: labels drawn from the resolved proportions, ignoring cluster structure entirely.
+  `centroid_dependence` and `feature_dependence` are ignored there (`[CLM-311]`), so data
+  without features runs.
+- `custom`: one or more explicit `assignment_matrix` rules, each routing a `recall_target`
+  fraction of one label's points into a set of clusters. Supports surjective (many clusters → one label),
+  partial, and overlapping alignments. Unclaimed cluster capacity follows `spillover_rule`.
 
 ### Target-metric solving
 
@@ -338,16 +336,16 @@ solver varies only the recall level; every setting above (`split_rule`,
 probes, so noise structure changes the solved recall rather than being
 applied after it.
 
-- **`scope: "global"` (default)**, targets the whole-partition metric. A single
-  global recall level is solved (coarse grid scan → Brent's method) so the achieved 
+- **`scope: "global"` (default)**: targets the whole-partition metric. A single
+  global recall level is solved (coarse grid scan → Brent's method) so the achieved
   MCC or ARI meets the requested value within tolerance. When the grid alone finds no
   recall level that fits, or misses the target, the search also looks between two
-  neighbouring grid levels where the outcome changes: a level that fits next to one
+  neighboring grid levels where the outcome changes: a level that fits next to one
   refused with `[CLM-15x]`, or `[CLM-152]` next to another code. If the target exceeds
   what the geometry/proportions can
   reach, the solver returns its closest feasible value and logs a
-  non-convergence warning. Works for `type: mcc` and `type: ari`.
-- **`scope: "pair"` (`type: mcc`, `single` mode only)**, targets the `2×2` MCC
+  non-convergence warning. Supports `type: mcc` and `type: ari`.
+- **`scope: "pair"` (`type: mcc`, `single` mode only)**: targets the `2×2` MCC
   of the `single_match` cluster/label pair (that cluster vs. the rest against
   that label vs. the rest). This inverts in **closed form**, so it is an
   exact solve, and the delivered pair MCC is measured afterward and reported as achieved
@@ -357,16 +355,16 @@ applied after it.
   independent views of the same labeling.
 
 A miss is delivered as the closest value with a warning. With `strict: true`
-(either scope) a delivered value outside `value ± tolerance` is refused with
+(either scope), a delivered value outside `value ± tolerance` is refused with
 `[CLM-154]` and the label is not written; without a `tolerance`, strict asks for
 the exact value.
 
-> **What metric is being solved.** The global MCC is the multiclass Gorodkin's
+> **What metric is being solved.** The global MCC is Gorodkin's multiclass
 > `R_K` that `clustering_mcc` computes (permutation-invariant via Hungarian
 > matching), while the pair MCC is the `2×2` Matthews φ that `clustering_mcc_pair`
 > computes for a single cluster/label pair. The global `R_K` and ARI between an
 > `M`-label and a `K`-cluster partition have no closed form, so their solver is
-> numerical; which is why `scope: pair` is exact. For that reason the pair (binary)
+> numerical, which is why `scope: pair` is exact. For that reason, the pair (binary)
 > measure is the natural choice for
 > single-label to single-cluster matching, whereas the scikit-learn multiclass
 > implementation (`R_K`) is meant for multi-label cases. The pair MCC can still be
@@ -390,12 +388,12 @@ clm_label:
 
 - `favors`: `high` (default) or `low` takes the highest or the lowest values of the feature
   in each cluster; `value` takes the values closest to `value`, in the units of the output
-  CSV (after byoc's `standardize`, when that is on).
-- `profile`: `linear` (default) leans towards the favored points, `step` takes exactly the
-  best ones. On a single feature `linear` is weak, above all for `value`.
+  CSV (after BYOC's `standardize`, when that is on).
+- `profile`: `linear` (default) leans toward the favored points; `step` takes exactly the
+  best ones. On a single feature, `linear` is weak, above all for `value`.
 - An entry moves only the points the matching places (an `assignment_matrix` row or
   `single_match`), inside their cluster. Spillover and `competing_noise` points stay where
-  they are, so the effect fades as the agreement falls. The label counts, MCC and ARI are
+  they are, so the effect fades as the agreement falls. The label counts, MCC, and ARI are
   those of the same config without the block.
 - One entry per label. Entries are placed in the order written, before the other labels.
 - It cannot be combined with `centroid_dependence` enabled (`[CLM-141]`). A dataset without
@@ -408,11 +406,11 @@ clm_label:
 ## Citing
 
 If you use this software as a benchmark, you can export the citation file from the
-project information panel and cite the software itself. Sharing the results in Zenodo
-and linking it to the software repository there is encouraged, so that results from
-different studies can be compared. The software description has been published in SoftwareX [[5]](#references); 
-cite the [paper](https://doi.org/10.1016/j.softx.2026.103077) only if you discuss CLM, target-metric solution,
-or general benchmarking solution in clustering and classification, and CLMSynth is relevant
+project information panel and cite the software itself. Sharing the results on Zenodo
+and linking them to the software repository there is encouraged, so that results from
+different studies can be compared. The software description has been published in *SoftwareX* [[5]](#references);
+cite the [paper](https://doi.org/10.1016/j.softx.2026.103077) only if you discuss CLM, target-metric solutions,
+or general benchmarking solutions in clustering and classification, and CLMSynth is relevant
 to your discussion.
 
 ## References
@@ -428,5 +426,5 @@ to your discussion.
 4. Thrun, M. C., & Ultsch, A. (2020). Clustering benchmark datasets exploiting the
    fundamental clustering problems. *Data in Brief*, 30, 105501.
    <https://doi.org/10.1016/j.dib.2020.105501>
-5. Gharibian, A., Kudělka, M. (2026). A synthetic data generator for cluster and label matching evaluation,
-   SoftwareX, Volume 36, 103077. <https://doi.org/10.1016/j.softx.2026.103077>
+5. Gharibian, A., & Kudělka, M. (2026). A synthetic data generator for cluster and label matching evaluation.
+   *SoftwareX*, 36, 103077. <https://doi.org/10.1016/j.softx.2026.103077>

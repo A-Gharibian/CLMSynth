@@ -23,7 +23,7 @@ import numpy as np
 import pytest
 
 from clmsynth.byoc_source import fetch_byoc_data
-from clmsynth.clm_errors import MissingConfigKey
+from clmsynth.clm_errors import MissingConfigKey, collect_codes
 from clmsynth.clm_label_engine import (
     InfeasibleAllocationError,
     build_rules,
@@ -90,7 +90,8 @@ def assert_contingency_invariant(out, M):
 # ---------------------------------------------------------------------------
 
 
-def test_f1_null_target_metric_under_random_is_a_noop():
+@pytest.mark.parametrize("target", [None, {}], ids=["null", "empty-mapping"])
+def test_empty_target_metric_under_random_is_a_noop(target):
     """`target_metric:` left empty in YAML parses to None, meaning "unset".
 
     Verifies whether a target is requested. Testing
@@ -104,7 +105,7 @@ def test_f1_null_target_metric_under_random_is_a_noop():
             "num_classes": 4,
             "balance": "balanced",
             "matching_mode": "random",
-            "target_metric": None,
+            "target_metric": target,
         },
         rng=1,
     )
@@ -119,7 +120,7 @@ def test_f1_null_target_metric_under_random_is_a_noop():
     ],
     ids=["unknown-cluster", "out-of-range-label"],
 )
-def test_f2_pair_scope_validates_single_match_before_indexing(single_match, tag):
+def test_pair_scope_validates_single_match_before_indexing(single_match, tag):
     """`scope: pair` must check the ids before `_pair_label_counts` uses them.
 
     That function indexes `cluster_sizes[cluster]` and `m_counts[label]`
@@ -142,7 +143,7 @@ def test_f2_pair_scope_validates_single_match_before_indexing(single_match, tag)
     assert tag in str(excinfo.value)
 
 
-def test_f6_pair_scope_with_the_only_other_label_at_zero():
+def test_pair_scope_with_the_only_other_label_at_zero():
     """The `o_sum == 0` rescue path in the pair-scope resize.
 
     `scope: pair` resizes the target label and rescales the others to keep the
@@ -166,6 +167,8 @@ def test_f6_pair_scope_with_the_only_other_label_at_zero():
         rng=1,
     )
     assert_contingency_invariant(out.to_numpy(), 2)
+    assert (out == 0).any() and (out == 1).any()
+    assert clustering_mcc_pair(CLUSTERS, out, cluster=0, label=0) == pytest.approx(0.5, abs=0.05)
 
 
 # ---------------------------------------------------------------------------
@@ -594,6 +597,26 @@ def test_a_value_of_the_wrong_type_is_refused(overrides, code):
     assert getattr(excinfo.value, "code", None) == code
 
 
+@pytest.mark.parametrize("key,wrong_container", [
+    ("target_metric", []), ("centroid_dependence", []),
+    ("competing_noise", {}), ("feature_dependence", {}), ("proportions", {}),
+])
+def test_falsy_values_of_the_wrong_type_are_refused(key, wrong_container):
+    for value in (False, 0, "", wrong_container):
+        cfg = base_custom_cfg(**{key: value})
+        with pytest.raises(ValueError, match=r"\[CLM-141\]") as preflight:
+            LabelGenerator(cfg).check()
+        with pytest.raises(ValueError, match=r"\[CLM-141\]") as direct:
+            generate_clm_labels(CLUSTERS, COORDS, cfg, rng=1)
+        assert key in str(preflight.value) and key in str(direct.value)
+
+
+def test_random_refuses_a_false_target():
+    cfg = {"num_classes": 4, "matching_mode": "random", "target_metric": False}
+    with pytest.raises(ValueError, match=r"\[CLM-114\]"):
+        generate_clm_labels(CLUSTERS, None, cfg, rng=1)
+
+
 @pytest.mark.parametrize("cfg", [None, [1, 2], "x", 5], ids=["none", "list", "string", "int"])
 def test_a_clm_label_that_is_not_a_mapping_is_refused(cfg):
     """None or a number crashed uncoded; a list or a string was reported as a
@@ -712,14 +735,25 @@ _EMPTY = {
                               skew_params={"dominant_index": None}),
     "skew-alpha": _two_labels(0.5, **_SKEWED, skew_rule="dirichlet",
                               skew_params={"alpha": None}),
+    "skew-params-block": _two_labels(0.5, **_SKEWED, skew_rule="geometric", skew_params=None),
+    "centroid-block": _two_labels(centroid_dependence=None),
 }
+
+
+def _without_nones(obj: Any) -> Any:
+    if isinstance(obj, dict):
+        return {k: _without_nones(v) for k, v in obj.items() if v is not None}
+    if isinstance(obj, list):
+        return [_without_nones(v) for v in obj]
+    return obj
 
 
 @pytest.mark.parametrize("cfg", _EMPTY.values(), ids=_EMPTY.keys())
 def test_an_empty_optional_setting_takes_its_default(cfg):
-    """`key:` with no value in YAML, null in JSON (Settled, 2026-11-12). Each was
-    refused as an unknown or malformed value."""
-    assert len(generate_clm_labels(_TWO, _TWO_COORDS, cfg, rng=1)) == len(_TWO)
+    """`key:` with no value in YAML (null in JSON) takes the setting's default."""
+    got = generate_clm_labels(_TWO, _TWO_COORDS, cfg, rng=1)
+    expected = generate_clm_labels(_TWO, _TWO_COORDS, _without_nones(cfg), rng=1)
+    assert got.equals(expected)
 
 
 @pytest.mark.parametrize(("cfg", "code"), [
@@ -728,7 +762,7 @@ def test_an_empty_optional_setting_takes_its_default(cfg):
     (_two_labels(target_metric={"type": "mcc", "value": None}), 209),
 ], ids=["num_classes", "skew_rule", "target-value"])
 def test_an_empty_required_setting_reports_its_missing_key_code(cfg, code):
-    """Settled 2026-11-12: no longer [CLM-126], [CLM-107] and [CLM-113]."""
+    """An empty required setting raises MissingConfigKey with its 2xx code."""
     with pytest.raises(MissingConfigKey) as excinfo:
         generate_clm_labels(_TWO, _TWO_COORDS, cfg, rng=1)
     assert getattr(excinfo.value, "code", None) == code
@@ -755,8 +789,8 @@ _UNREAD = {
 
 @pytest.mark.parametrize(("cfg", "key", "code"), _UNREAD.values(), ids=_UNREAD.keys())
 def test_a_setting_that_is_not_read_is_warned_about(cfg, key, code, caplog):
-    """Only where clmsynth-config never writes the setting (Settled, 2026-11-11 and
-    12); what its template writes whatever the mode stays silent."""
+    """Warns only where clmsynth-config never writes the setting; what its
+    template writes whatever the mode stays silent."""
     with caplog.at_level(logging.WARNING, logger="clmsynth"):
         generate_clm_labels(_TWO, _TWO_COORDS, cfg, rng=1)
     assert any(f"[CLM-{code}]" in r.getMessage() and key in r.getMessage()
@@ -2012,15 +2046,18 @@ def test_solver_grid_endpoints_are_evaluable(value):
     sizes, so [CLM-306] does not appear; both must be evaluable rather than
     crashing the bracket search.
     """
-    out = generate_clm_labels(
-        CLUSTERS,
-        COORDS,
-        base_custom_cfg(
-            target_metric={"type": "mcc", "value": value, "tolerance": 0.05, "max_iter": 20}
-        ),
-        rng=1,
-    )
+    with collect_codes() as codes:
+        out = generate_clm_labels(
+            CLUSTERS,
+            COORDS,
+            base_custom_cfg(
+                target_metric={"type": "mcc", "value": value, "tolerance": 0.05, "max_iter": 20}
+            ),
+            rng=1,
+        )
     assert_contingency_invariant(out.to_numpy(), 4)
+    assert 306 not in codes
+    assert clustering_mcc(CLUSTERS, out) == pytest.approx(value, abs=0.05)
 
 
 def test_dirichlet_alpha_controls_concentration():

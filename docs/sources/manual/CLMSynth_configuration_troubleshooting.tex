@@ -1,5 +1,5 @@
 % !CLMSynth-doc = configuration-troubleshooting
-% !CLMSynth-version = 0.7.9
+% !CLMSynth-version = 0.8.0rc1
 
 \documentclass[a4paper,11pt]{article}
 \usepackage[T1]{fontenc}
@@ -46,7 +46,7 @@
 
 \title{\textbf{Configuration Troubleshooting Reference}}
 % Names the release documented, not the candidate. Banner above tracks the build.
-\author{CLMSynth v0.7.9}
+\author{CLMSynth v0.8.0}
 \date{\today}
 
 \begin{document}
@@ -96,7 +96,7 @@
 \end{threeparttable}
 \end{table}
 
-\noindent Not every configuration rejection is diagnostic \vcode{CLM}. There are conditions that check whether the \emph{data} that were imported by the configuration is a usable clustering at all. They do not carry a code because the solution is outside the scope of the program.
+\noindent Not every configuration rejection is diagnostic \vcode{CLM}. There are conditions that check whether the \emph{data} that was imported by the configuration is a usable clustering at all. They do not carry a code because the solution is outside the scope of the program.
 
 \newpage
 
@@ -125,7 +125,7 @@ The user shall provide, through a configuration file, a required set of settings
 \texttt{target\_metric.scope} & \texttt{"global"} (default) or \texttt{"pair"}. \texttt{pair} requires \texttt{type: mcc} and \texttt{matching\_mode: single}, solved in closed form within tolerance. \\
 % \texttt{target\_metric.strict} & Optional, a boolean, \texttt{true} or \texttt{false} unquoted (\vcode{141}). With \texttt{true} an absent \texttt{tolerance} is $0$, the exact value, and a delivered value outside \texttt{value}~$\pm$~\texttt{tolerance} is refused (\vcode{154}). \\
 \texttt{competing\_noise} & \texttt{matching\_mode} $\in$ \{\texttt{single}, \texttt{custom}\}; each entry: \texttt{cluster} exists, \texttt{label}$\in 0..M{-}1$, \texttt{share}$\in[0,1]$, \texttt{favors}$\in$\{\texttt{core},\texttt{boundary},\texttt{random}\}; one entry per label and cluster (\vcode{142}), with a label that is not a target of that cluster (\vcode{144}). Needs \emph{unclaimed} (leftover) points to have any effect; placed after the cluster's target labels. \\
-\texttt{concentrated\_labels} & Under \texttt{spillover\_rule: concentrated} only: a \emph{list} of integer label ids, each $\in 0..M{-}1$ (\vcode{128}). A bare number is not a shorthand for a one-element list. Default, takes the single largest label. \\
+\texttt{concentrated\_labels} & Under \texttt{spillover\_rule: concentrated} only: a \emph{list} of integer label ids, each $\in 0..M{-}1$ (\vcode{128}). A bare number is not a shorthand for a one-element list. By default, takes the single largest label. \\
 \newpage
 Optional:\\
 
@@ -133,7 +133,7 @@ Optional:\\
 \texttt{centroid\_dependence} & \texttt{enabled} a boolean, \texttt{true} or \texttt{false} unquoted (\vcode{141}); \texttt{profile}$\in$\{\texttt{linear},\texttt{exponential},\texttt{step}\}; \texttt{favors}$\in$\{\texttt{core},\texttt{boundary}\}; \texttt{steepness} only for \texttt{exponential}. \\
 \texttt{feature\_dependence} & \texttt{matching\_mode} $\in$ \{\texttt{single}, \texttt{custom}\}; a list, each entry: \texttt{label}$\in 0..M{-}1$ (\vcode{104}) and \texttt{feature}, the name of one feature column, both required (\kcode{207}); \texttt{favors}$\in$\{\texttt{high},\texttt{low},\texttt{value}\}, default \texttt{high}, with a finite \texttt{value} under \texttt{value}; \texttt{profile}$\in$\{\texttt{linear},\texttt{step}\}, default \texttt{linear}; one entry per label (\vcode{141}). Every dataset needs the named feature (\vcode{125}). Moves only the points already allocated to a cluster. \\
 \bottomrule
-\caption{List of configuration a user is required to plan and provide to the software}
+\caption{List of configurations a user is required to plan and provide to the software.}
 \end{longtable}
 
 \subsection{Restrictions}
@@ -156,8 +156,8 @@ Incompatibilities are configurations in which every individual setting is valid 
 \texttt{spatial placement} & \texttt{features} missing, empty or a single feature & \vcode{125} & Single-feature data is out of scope. Pass an $(N,d)$ feature array with $d \ge 2$, or disable \texttt{centroid\_dependence} and \texttt{feature\_dependence}. \\
 \texttt{feature\_dependence} & a dataset without the feature an entry names & \vcode{125} & A feature is found by its column name. A direct \texttt{generate\_clm\_labels} call has no column names and is refused (dataset is skipped). \\
 \texttt{feature\_dependence} & \texttt{centroid\_dependence} enabled & \vcode{141} & Points are placed by their distance to the centroid or by a feature, not both. Remove the entries or set \texttt{enabled: false}. \\
-\texttt{centroid\_\newline dependence.\newline favors} & not \texttt{core}/\texttt{boundary} & \vcode{129} &  Matching is case-sensitive and exact. Any other value, including a capitalization slip (\texttt{Core}) or a typo, is only read when \texttt{enabled: true}. \\
-\texttt{target\_metric.}\newline \texttt{scope: pair} & \texttt{spillover\_rule} is \texttt{uniform}; or \texttt{concentrated} targeting the pair's own label (or left to its default); or a \texttt{competing\_noise} entry emitting that label & \vcode{130}\footnote{Not exit status 130 (Ctrl-C or SIGINT).}  & The closed form sizes $\ell^*$ so that \emph{all} of it sits inside $k^*$, and there is no search to correct a miss. Anything that can emit $\ell^*$ elsewhere silently delivers a different coefficient. Use \texttt{proportional\_to\_marginal}, or \texttt{scope: global}. \\
+\texttt{centroid\_\newline dependence.\newline favors} & not \texttt{core}/\texttt{boundary} & \vcode{129} & Matching is case-sensitive and exact. Any other value, including a capitalization slip (\texttt{Core}) or a typo, is only read when \texttt{enabled: true}. \\
+\texttt{target\_metric.}\newline \texttt{scope: pair} & \texttt{spillover\_rule} is \texttt{uniform}; or \texttt{concentrated} targeting the pair's own label (or left to its default); or a \texttt{competing\_noise} entry emitting that label & \vcode{130}\footnote{Not exit status 130 (Ctrl-C or SIGINT).} & The closed form sizes $\ell^*$ so that \emph{all} of it sits inside $k^*$, and there is no search to correct a miss. Anything that can emit $\ell^*$ elsewhere silently delivers a different coefficient. Use \texttt{proportional\_to\_marginal}, or \texttt{scope: global}. \\
 \texttt{balance} exists but is not defined & Only \texttt{balanced}/\texttt{unbalanced} is accepted & \vcode{132}\footnote{Not exit status 132 (illegal CPU instruction).} & Use lowercase \texttt{balanced} or \texttt{unbalanced}. \\
 \bottomrule
 \caption{Incompatibilities within or between several configurations reported as 1xx value errors as invalid configuration, but cannot be diagnosed by inspecting any single field.}
@@ -228,7 +228,7 @@ per-row \texttt{recall\_target} & \texttt{target\_metric} is set & Overridden by
 \vcode{116} & \texttt{competing\_noise.favors} not \texttt{core}/\texttt{boundary}/\texttt{random} & Unrecognised placement side & Use one of the three. \\
 \vcode{117} & \texttt{competing\_noise.share} outside $[0,1]$ & Share is a fraction of leftover points & Choose \texttt{share} in $[0,1]$. \\
 \vcode{118} & \texttt{competing\_noise.label} outside $0..M{-}1$ & The competing label id does not exist & Use a valid label id. \\
-\vcode{119} & \texttt{competing\_noise.cluster} not among the data's ids &    \phantom{ } Typo or wrong id type & Use an existing cluster id. \\
+\vcode{119} & \texttt{competing\_noise.cluster} not among the data's ids & \phantom{ } Typo or wrong id type & Use an existing cluster id. \\
 \vcode{120} & \texttt{target\_metric}: every probed $\alpha\in[0,1]$ is infeasible & No recall level fits this dataset. A warning above it names the levels that code blocked. & Apply the fix of the quoted code.\\
 \vcode{121} & \texttt{proportions} length $\neq$ \texttt{num\_classes} & The surplus entries became label ids that \texttt{num\_classes} never declared, written into the dataset through \texttt{uniform}/\texttt{concentrated}. & Provide exactly \texttt{num\_classes} proportions. Not raised under \texttt{balance: balanced} (or absent), where \texttt{proportions} are ignored (\wcode{301}), nor under \texttt{perfect} (\wcode{302}). \\
 \vcode{122} & \texttt{target\_metric.scope} not \texttt{pair}/\texttt{global} & Unrecognized scope string & Use \texttt{pair} or \texttt{global}. \\
@@ -238,12 +238,12 @@ per-row \texttt{recall\_target} & \texttt{target\_metric} is set & Overridden by
 \vcode{126} & \texttt{num\_classes} not an integer, or outside $[1,64]$ & Not an integer & Use an unquoted integer in $[1,64]$. \\
 \vcode{127} & the dataset's cluster count $K > 64$ & Same backstop, applied to the data rather than the config & Regroup or subsample clusters to $K\leq64$. \\
 \vcode{128} & \texttt{concentrated\_labels} is not a list of integers in $0..M{-}1$ & A bare number is read as a \emph{range} (scattering the remainder over that many labels). & Give a list of existing label IDs, e.g. \texttt{[0]}. Checked before the \texttt{target\_metric} solver. \\
-\vcode{129} & \texttt{centroid\_dependence} mode \texttt{.favors} not \texttt{core}/\texttt{boundary} & Matched exactly and case-sensitively; any other value, including \texttt{Core} or a typo. & Use lowercase \texttt{core} or \texttt{boundary}. Only read when \texttt{enabled: true}. \\
+\vcode{129} & \texttt{centroid\_dependence.favors} not \texttt{core}/\texttt{boundary} & Matched exactly and case-sensitively; any other value, including \texttt{Core} or a typo. & Use lowercase \texttt{core} or \texttt{boundary}. Only read when \texttt{enabled: true}. \\
 \hline
 \vcode{130} & \texttt{scope: pair} combined with a spillover or noise setting that can place the target label outside its cluster & \texttt{uniform} spillover, \texttt{concentrated} onto $\ell^*$, and \texttt{competing\_noise} break the closed-form assumption that every point of $\ell^*$ lies in $k^*$ & Use \texttt{spillover\_rule: proportional\_to\_marginal}, keep \texttt{competing\_noise} off $\ell^*$, or use \texttt{scope: global}. \\
-\vcode{131} & \texttt{skew\_params} out of range for the chosen \texttt{skew\_rule} & Unchecked values could produced \emph{negative} label counts that still summed to $N$ & Use \texttt{geometric} \texttt{ratio} $\geq 0$\\
+\vcode{131} & \texttt{skew\_params} out of range for the chosen \texttt{skew\_rule} & Unchecked values could produce \emph{negative} label counts that still summed to $N$ & Use \texttt{geometric} \texttt{ratio} $\geq 0$.\\
 \vcode{132} & \texttt{balance} not exactly \texttt{balanced}/\texttt{unbalanced} & Matched exactly and case-sensitively. & Use lowercase \texttt{balanced} or \texttt{unbalanced}, or omit the key. \\
-\vcode{133} & A missing or infinite id, an id that is not an integer, or a \texttt{coords} row count different from $N$ & numpy merged missing ids into one cluster that counted no points, and a Python list holding \texttt{1} and \texttt{"1"} into one cluster & Give every point one integer cluster id (\texttt{1}, not \texttt{1.0}, \texttt{"1"} or \texttt{true}), and one feature row.\\
+\vcode{133} & A missing or infinite id, an id that is not an integer, or a \texttt{coords} row count different from $N$ & NumPy merged missing ids into one cluster that counted no points, and a Python list holding \texttt{1} and \texttt{"1"} into one cluster & Give every point one integer cluster id (\texttt{1}, not \texttt{1.0}, \texttt{"1"} or \texttt{true}), and one feature row.\\
 \hline
 \vcode{141} & a value of the wrong type (\texttt{null} included), a block of the wrong shape, or a key the run does not read & Values are not converted correctly; a misspelt key would run on its default. & Write the value unquoted and a cluster id as one integer; write the key the message suggests, or remove it. \\
 \vcode{142} & A cluster named more than once for one label in two \texttt{assignment\_matrix} or two \texttt{competing\_noise} entries & One entry states how much of a label a cluster holds. & Name each cluster once per label: keep it in one row; for noise, choose one placement, or write one entry with the summed \texttt{share}. \\
@@ -255,7 +255,7 @@ per-row \texttt{recall\_target} & \texttt{target\_metric} is set & Overridden by
 
 \newpage
 
-\subsection{Infeasible Allocation Error \texorpdfstring{\vcode{15x}}{15x} }
+\subsection{Infeasible Allocation Error \texorpdfstring{\vcode{15x}}{15x}}
 Under \texttt{target\_metric}, codes \vcode{150}/\vcode{151}/\vcode{152}/\vcode{153} are caught per probe and treated as ``this $\alpha$ is infeasible''. When the target is missed, each code is logged once as a warning naming the levels it blocked, before \wcode{306}, or before \vcode{120} when no $\alpha$ works at all. \vcode{154} is only with \texttt{target\_metric.strict}; the dataset is written without that label.
 \begin{longtable}{@{}L{1.0cm} L{4.3cm} L{4.2cm} L{5.0cm}@{}}
 \toprule
@@ -270,7 +270,7 @@ Under \texttt{target\_metric}, codes \vcode{150}/\vcode{151}/\vcode{152}/\vcode{
 \vcode{153}\footnote{Not exit status 153 (file-size limit).} & Several \texttt{assignment\_matrix} rules name the same label and their \texttt{recall\_target} values add up to more than $1$ & A rule's \texttt{recall\_target} is a fraction of the label's \emph{whole} budget, so repeating a label across rules adds those fractions. & Let \texttt{split\_rule} divide the budget.\\
 \vcode{154} & \texttt{target\_metric} with \texttt{strict: true}, and the delivered value lies outside \texttt{value}~$\pm$~\texttt{tolerance} & Strict refuses the closest value rather than writing it. & Choose a target below the ceiling or inside the range, give a \texttt{tolerance}, or omit \texttt{strict} to keep the closest label.\\
 \bottomrule
-\caption{Infeasible Allocation Errors}
+\caption{Infeasible Allocation Errors.}
 \label{IAE}
 \end{longtable}
 % Under target_metric, the per-code warning quotes a [CLM-15x] tag that was not
@@ -300,7 +300,7 @@ Under \texttt{target\_metric}, codes \vcode{150}/\vcode{151}/\vcode{152}/\vcode{
 \caption{Supplementary information for the context of KeyErrors.}
 \end{longtable}
 \newpage
-\subsection{Warnings (non-fatal) \texorpdfstring{\wcode{3xx}}{3xx} }
+\subsection{Warnings (non-fatal) \texorpdfstring{\wcode{3xx}}{3xx}}
 \begin{longtable}{@{}L{1.0cm} L{5.2cm} L{8.8cm}@{}}
 \toprule
 \headrow \hc{Code} & \hc{Trigger} & \hc{Recommendation} \\
@@ -314,13 +314,13 @@ Under \texttt{target\_metric}, codes \vcode{150}/\vcode{151}/\vcode{152}/\vcode{
 \wcode{304} & the delivered label counts differ from their targets, with \texttt{spillover\_rule} \texttt{uniform}/\texttt{concentrated} & Expected: the label marginal is no longer binding, so achieved counts are not held to \texttt{proportions}. Checked against the delivered counts after placement, so it does not fire when they match. The message names the rule and gives both count vectors. For exact counts use \texttt{spillover\_rule: proportional\_to\_marginal}; \texttt{competing\_noise} then places at most what the matching leaves of a label's count (\wcode{305}). \\
 \wcode{305} & A \texttt{competing\_noise} entry places fewer points than its \texttt{share} asks, or none, in the delivered labeling (a \texttt{target\_metric} search probe does not report it) & The cluster is fully claimed, the \texttt{share} rounds to $0$, or, under \texttt{proportional\_to\_marginal}, the label has less of its count left after the matching than its entries ask, and they place what is left.\\
 \wcode{306} & \texttt{target\_metric} did not converge within tolerance & The target exceeds the structural ceiling (e.g.\ $M\ll K$). The closest feasible value is returned (with \texttt{strict: true}, refused by \vcode{154}); lower the target, raise \texttt{max\_iter}/\texttt{tolerance}, or change \texttt{proportions}/clusters. Raising \texttt{max\_iter} helps only when every iteration is used. \\
-\wcode{307} & \texttt{scope: pair} target outside the pair's reachable range & The request is clamped to the nearest reachable value; the message reports the range, choose a target within it. \\
+\wcode{307} & \texttt{scope: pair} target outside the pair's reachable range & The request is clamped to the nearest reachable value; the message reports the range; choose a target within it. \\
 \wcode{308} & \texttt{scope: pair} resizes the target label & Expected: the label is sized as a subset of its cluster so the pair MCC meets the target exactly; an explicit proportion for that label is overridden. It does not fire when that size equals the label's planned count. \\
 % 0.7.3: a search that misses is reported by 306 alone, so 309 is again only the
 % probe/run stream divergence, now reachable only through an explicit probe_seed.
 \wcode{309} & the delivered \texttt{target\_metric} is outside tolerance and differs from what the search scored at the same $\alpha$ & An explicit \texttt{target\_metric.probe\_seed} differs from the run seed, so the search scored a labeling other than the one written. Omit \texttt{probe\_seed}; it defaults to the run seed. With \texttt{strict: true}, \vcode{154} then refuses the label. \\
 \wcode{310} & \texttt{scope: pair}: the delivered pair MCC is outside the request & The counterpart of \wcode{306} for the closed form. The reachable values step past the target, or the target lies outside the reachable range (\wcode{307}).\\
-\wcode{311} & \texttt{random} with enabled \texttt{centroid\_dependence}, or with \texttt{feature\_dependence}/ \texttt{concentrated\_labels} set & Ignored; labels are unchanged. Remove the setting or change \texttt{matching\_mode}. \\
+\wcode{311} & \texttt{random} with enabled \texttt{centroid\_dependence}, or with \texttt{feature\_dependence}/\texttt{concentrated\_labels} set & Ignored; labels are unchanged. Remove the setting or change \texttt{matching\_mode}. \\
 \wcode{312} & \texttt{concentrated\_labels} outside \texttt{concentrated}; \texttt{centroid\_dependence.steepness} outside \texttt{exponential}; \texttt{target\_metric.max\_iter}/\texttt{probe\_seed} under \texttt{scope: pair} & Ignored; labels are unchanged. Remove the setting or change the rule/profile/scope. \\
 \bottomrule
 \caption{Warning codes, which indicate scenarios of successfully executed configuration, but with a different outcome than the user would expect.}
@@ -359,7 +359,7 @@ Complete cluster column & Any missing value & Every point belongs to a cluster. 
 At least two clusters & The cluster column holds one distinct value & A single partition has no structure for a label to agree or disagree with. \\
 Minimum cluster size & Any cluster holds fewer than $3$ points & A cluster of one or two points is a stray rather than a cluster. \\
 Integer cluster ids & Any id is not an integer (\texttt{1.0}, \texttt{C1}, \texttt{true}) & Clusters are unsupervised: an id only tells which points belong together. A name reads as a human label, and human labels are artificially correlated and may be wrong. The column's name is free. \\
-Numeric features & Any non-cluster column is non-numeric & Every column other than the cluster column is treated as a feature, which define the geometry the clustering was computed from. \\
+Numeric features & Any non-cluster column is non-numeric & Every column other than the cluster column is treated as a feature, which defines the geometry the clustering was computed from. \\
 Complete features & Any missing value in a feature column & The clustering cannot have been computed from missing values, and centroid distances would evaluate to \texttt{NaN} without complaint. \\
 \bottomrule
 \caption{BYOC import requirements. These reject a dataset before any label generation; they are not \vcode{CLM} codes, because they concern the data rather than the cluster-label matching program.}

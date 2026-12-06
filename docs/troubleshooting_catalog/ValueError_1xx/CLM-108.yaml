@@ -1,4 +1,4 @@
-# [CLM-108] unknown split_rule (rule spans >1 cluster so it is read)
+# [CLM-108] unknown split_rule
 # Regenerated against the shipped engine by tools/CLM_catalog_gen.py
 # in the CLMSynth source repository.
 # Reproduce: cd to this catalog's root, then

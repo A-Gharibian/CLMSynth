@@ -35,6 +35,8 @@ import re
 import shutil
 import subprocess
 import sys
+from collections import Counter
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -51,7 +53,7 @@ except ImportError as e:
 
 REPO = Path(__file__).resolve().parents[1]
 
-def _parse_args() -> argparse.Namespace:
+def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     # A misspelled flag is refused, not taken for an OUT_DIR to write into.
     parser = argparse.ArgumentParser(description="Regenerate the troubleshooting catalog.")
     parser.add_argument("out_dir", nargs="?", type=Path,
@@ -59,10 +61,14 @@ def _parse_args() -> argparse.Namespace:
                         help="default: docs/troubleshooting_catalog")
     parser.add_argument("--threaded", action="store_true",
                         help="run the cases in a thread pool, one worker per CPU")
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
-ARGS = _parse_args()
+ARGS = (
+    _parse_args()
+    if __name__ == "__main__" or (sys.argv and Path(sys.argv[0]).stem == Path(__file__).stem)
+    else argparse.Namespace(out_dir=REPO / "docs" / "troubleshooting_catalog", threaded=False)
+)
 OUT = ARGS.out_dir.resolve()
 BUILD = OUT.with_name(f".{OUT.name}.new")   # built here, then swapped into OUT
 DATA_REL = "_data"            # byoc inputs, relative to the catalog root
@@ -252,7 +258,7 @@ CASES = [
      lambda: c(proportions=[0.5, 0.5, 0.5, 0.5])),
     ("1xx", 107, "unknown skew_rule (unbalanced, no proportions)",
      lambda: c(proportions=None, skew_rule="bogus_rule")),
-    ("1xx", 108, "unknown split_rule (rule spans >1 cluster so it is read)",
+    ("1xx", 108, "unknown split_rule",
      lambda: c(split_rule="bogus_split",
                assignment_matrix=[{"clusters": [0, 1], "label": 0, "recall_target": 0.5}])),
     ("1xx", 109, "unknown spillover_rule",
@@ -478,6 +484,15 @@ def normalise(log: str) -> str:
     return log.replace(str(BUILD).replace("\\", "/"), "{catalog}")
 
 
+def _emitted(table: str, expect: str, log: str) -> bool:
+    """Whether `log` emitted `expect` as a primary diagnostic of `table` rather than
+    mentioning it inside another record's prose or probe summary."""
+    tag = re.escape(expect)
+    pattern = (rf"^WARNING - {tag}(?: |$)" if table == "3xx"
+               else rf"^(?:CRITICAL|ERROR) - (?:[^\[\n]*?: |  - ){tag}(?: |$)")
+    return re.search(pattern, log, re.M) is not None
+
+
 def run_case(table, code, desc, builder, expect):
     folder = BUILD / TABLES[table]
     folder.mkdir(parents=True, exist_ok=True)
@@ -501,17 +516,22 @@ def run_case(table, code, desc, builder, expect):
 
     proc = subprocess.run(
         [sys.executable, "-m", "clmsynth", rel_cfg, "--no-viz"],
-        cwd=BUILD, capture_output=True, text=True, check=False,
+        cwd=BUILD, capture_output=True, text=True, encoding="utf-8", check=False,
     )
     log = normalise((proc.stdout or "") + (proc.stderr or ""))
     (folder / f"CLM-{code}.log").write_text(
         f"$ python -m clmsynth {rel_cfg} --no-viz\n"
         f"# exit code: {proc.returncode}\n\n{log}", encoding="utf-8")
 
-    # The expectation is the BRACKETED form the engine emits. A bare
-    # "CLM-123" also occurs in the config filename and the scratch output path,
-    # which produced false positives on the first pass.
-    return (expect in log), proc.returncode, log
+    # Match the emitted record head for `table`, not bare "CLM-123" in paths or
+    # cross-references like "([CLM-307])" inside another diagnostic's message.
+    return _emitted(table, expect, log), proc.returncode, log
+
+
+def duplicate_case_codes() -> list[int]:
+    """Codes listed more than once in CASES."""
+    counts = Counter(case[1] for case in CASES)
+    return sorted(code for code, n in counts.items() if n > 1)
 
 
 def check_builder_coverage():
@@ -547,6 +567,10 @@ def judge_case(case):
 
 
 def main(threaded=False):
+    duplicates = duplicate_case_codes()
+    if duplicates:
+        print(f"ABORT: duplicate code(s) in CASES: {duplicates}")
+        return 1
     missing, built_without_code = check_builder_coverage()
     if missing:
         print(f"ABORT: {len(missing)} registry code(s) have no builder in this file: "

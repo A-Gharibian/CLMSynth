@@ -17,9 +17,8 @@ from .clm_errors import clm_missing
 from .clm_label_engine import (
     _base_seed,
     _check_config,
+    _reject_deprecated,
     _RngLike,
-    _seed_renamed,
-    _Unset,
     generate_clm_labels,
 )
 from .config_tree import default
@@ -105,6 +104,8 @@ class DatasetContext:
         self.generated_labels[name] = self._align(series, name)
         if report:
             self.label_reports[name] = dict(report)
+        else:
+            self.label_reports.pop(name, None)
         log.info(f"[{self._tag}] Attached generated label '{name}'.")
 
     def next_generated_label_name(self) -> str:
@@ -151,7 +152,11 @@ class DatasetContext:
             parts.append(self.tags)
         parts += [s.rename(self.gt_column_name(n)) for n, s in self.ground_truths.items()]
         parts += [s.rename(n) for n, s in self.generated_labels.items()]
-        return pd.concat(parts, axis=1)
+        out = pd.concat(parts, axis=1)
+        if not out.columns.is_unique:
+            duplicates = out.columns[out.columns.duplicated()].unique().tolist()
+            raise ValueError(f"[{self._tag}] Duplicate output column names: {duplicates}")
+        return out
 
 
 def build_context(source: str, battery: str, dataset: str, df: pd.DataFrame) -> DatasetContext:
@@ -247,14 +252,24 @@ class LabelGenerator:
                                         report=report)
 
 
-@_seed_renamed(5)
+@_reject_deprecated(
+    max_positional=4,
+    positional_replacements={
+        5: ("positional 'noise' is deprecated; use 'clm_config' instead "
+            "(e.g. matching_mode, recall_target, competing_noise)."),
+        6: ("positional 'noise' and 'seed' are deprecated; use 'clm_config' "
+            "and 'rng' instead (e.g. rng=42)."),
+    },
+    keyword_replacements={
+        "seed": "'rng' instead (e.g. rng=42)",
+        "noise": "'clm_config' instead (e.g. matching_mode, recall_target, competing_noise)",
+    },
+)
 def generate_additional_labels(
         context: DatasetContext,
         n_labels: int = 1,
         source_labeling: str = "labels0",
         clm_config: dict[str, Any] | None = None,
-        noise: float = 0.1,
-        seed: int | _Unset | None = _Unset.UNSET,
         *,
         rng: _RngLike = None,
 ) -> None:
@@ -279,11 +294,6 @@ def generate_additional_labels(
         The ``clm_label`` block: ``num_classes``, ``matching_mode`` and whatever
         that mode requires. Required despite the default; ``None`` or an empty
         block raises ``[CLM-207]``.
-    noise : float, default 0.1
-        Accepted for call-signature compatibility and unused; the noise fallback
-        was retired in favor of the engine.
-    seed : int or None, optional
-        The former name of ``rng``: it warns and goes in 0.8.0; not together with it.
     rng : int, numpy.random.Generator or another seed numpy.random.default_rng takes, optional
         Keyword only (Scientific Python SPEC 7). It gives one base seed: an int is
         the base seed itself, any other value gives one drawn from
@@ -300,6 +310,9 @@ def generate_additional_labels(
 
     Raises
     ------
+    TypeError
+        If ``rng`` is invalid (such as a ``bool``) or if deprecated ``seed`` or
+        ``noise`` arguments are supplied (use ``rng=`` and ``clm_config``).
     KeyError
         If ``source_labeling`` is not in ``context.ground_truths``.
     MissingConfigKey
@@ -310,7 +323,7 @@ def generate_additional_labels(
         cluster capacities, or ``target_metric.strict`` refuses a missed target.
     """
     LabelGenerator(clm_config, n_labels=n_labels, source_labeling=source_labeling,
-                   seed=_base_seed(rng, seed)).apply(context)
+                   seed=_base_seed(rng)).apply(context)
 
 
 def _require_clm_config(clm_config: dict[str, Any] | None) -> dict[str, Any]:

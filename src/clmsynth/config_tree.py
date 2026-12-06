@@ -7,6 +7,7 @@ settings with a default, choices, bounds or a type the command checks have a rec
 An empty setting (YAML `key:`, JSON null) is absent, except `balance`, refused, and
 the seeds, for which empty draws one."""
 
+import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -31,6 +32,11 @@ Kind = Literal["text", "path", "flag", "whole", "count", "names"]
 
 # competing_noise favors values that place an entry by its distance to a centroid.
 _PLACED_BY_DISTANCE: Final = frozenset({"core", "boundary"})
+
+
+def _max_dirichlet_alpha(num_classes: int) -> float:
+    # Leave room for rounding when NumPy sums the draws before normalizing them.
+    return sys.float_info.max / num_classes * (1 - 1e-14)
 
 
 def _profile_read(clm: Mapping[str, Any]) -> bool:

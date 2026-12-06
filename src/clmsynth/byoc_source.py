@@ -12,7 +12,7 @@ Contract (mirrors the other fetchers, returns the standard frame or None):
     * every other column is a feature unless named in `tag_columns`, which are
       carried to the output CSV untouched and kept out of the geometry;
     * `standardize: true` min-max rescales the features to [0, 1] at import time
-      (documented, opt-in), it is applied here, not in centroid detection.
+      (documented, opt-in); it is applied here, not in centroid detection.
 """
 
 import csv

@@ -1,7 +1,7 @@
 $ python -m clmsynth KeyError_2xx/CLM-206.yaml --no-viz
 # exit code: 2
 
-INFO - Starting Test Data Orchestrator...
+INFO - Starting CLMSynth run.
 INFO - Output directory: '{catalog}/_scratch/CLM-206'.
 INFO - Run {run} from config '{catalog}/KeyError_2xx/CLM-206.yaml'.
 INFO - Plot rendering is off: png/ stays empty and matplotlib is never imported.

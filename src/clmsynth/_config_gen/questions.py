@@ -125,8 +125,7 @@ _QUESTIONS: Final[Sequence[Question]] = [
         "registry_suite.datasets", "selection",
         "Pick dataset(s) by number/name, comma-separated, or 'all'",
         explain="The numbered list above is this group's datasets. Give numbers,\n"
-                "names, or a mix of both; 'all' takes the whole group, which can be\n"
-                "hundreds of datasets in the larger ones.",
+                "names, or a mix of both. Choose 'all' for the whole group.",
         default="all"),
     Question(
         "registry_suite.seed", "int", "Random seed",
@@ -164,7 +163,7 @@ _QUESTIONS: Final[Sequence[Question]] = [
         explain="How should the new label relate to your clusters?\n"
                 "  perfect : an exact copy, one label per cluster (score MCC = 1.0).\n"
                 "            Needs M = your cluster count.\n"
-                "  single  : ONE cluster becomes one label; all other points are unrelated.\n"
+                "  single  : place the chosen label in one cluster. A target score can adjust the match.\n"
                 "  random  : the label ignores the clusters completely (MCC ~ 0), a baseline.\n"
                 "  custom  : you write rules (send a share of a label into chosen clusters).\n"
                 "            Use for partial/realistic agreement, or to aim at a target score.",
@@ -256,8 +255,7 @@ _QUESTIONS: Final[Sequence[Question]] = [
     Question(
         "clm_label.concentrated_labels", "int_list",
         "Which label value(s) should absorb the leftovers",
-        explain="All leftover points go to these labels. Leave one value for the\n"
-                "usual case; the default without this is the single largest label.",
+        explain="Enter label IDs, or press Enter to use the label with the largest count.",
         lo=0),
 
     # competing noise
@@ -283,7 +281,7 @@ _QUESTIONS: Final[Sequence[Question]] = [
         "    which label value (0..M-1) competes there", default=0, lo=0),
     Question(
         "clm_label.competing_noise.share", "float",
-        "    share of that cluster's LEFTOVER points to convert (0..1)",
+        "    share of that cluster's leftover points to convert (Enter uses the remaining share)",
         default=default("clm_label.competing_noise.share"),
         lo=_lo("clm_label.competing_noise.share"), hi=_hi("clm_label.competing_noise.share")),
     Question(

@@ -134,6 +134,8 @@ def run_batch(configs: list[str], jobs: int, render_plots: bool = False,
     its own folder, log and exit status. A run's output is printed whole when it
     ends. A Ctrl-C or SIGTERM starts no further config and waits for the running
     ones; a second one quits. Returns the batch's exit status (`_batch_status`)."""
+    if jobs < 1:
+        raise ValueError("jobs must be 1 or more")
     # Every run is told: a run started on its own draws plots by default and does
     # not cache.
     flags = ["--viz" if render_plots else "--no-viz", "--cache" if cache else "--no-cache"]

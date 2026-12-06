@@ -1,7 +1,7 @@
 $ python -m clmsynth ValueError_1xx/CLM-128.yaml --no-viz
 # exit code: 2
 
-INFO - Starting Test Data Orchestrator...
+INFO - Starting CLMSynth run.
 INFO - Output directory: '{catalog}/_scratch/CLM-128'.
 INFO - Run {run} from config '{catalog}/ValueError_1xx/CLM-128.yaml'.
 INFO - Plot rendering is off: png/ stays empty and matplotlib is never imported.
@@ -9,5 +9,5 @@ INFO - Available 'fabricated_data' dataset batteries:
 INFO -   - 'fabricated': Offline fallback using engineered features + perfect-separation labels. No network, no mdcgenpy. (Examples: baseline_2class, baseline_4class)
 INFO - Resolved 1 dataset(s) across 1 batter(y/ies) from source 'fabricated_data'.
 INFO - Saved resolved config: _scratch/CLM-128/{run}/info/{run}.yaml
-CRITICAL - Configuration error, aborting run: [CLM-128] spillover_rule 'concentrated': concentrated_labels must be a LIST of integer label ids, each in 0..3; got [99]. Values reaching the output unchecked would put labels in the dataset that num_classes never declared. Note a bare number is not a shorthand for a list: numpy reads it as a RANGE, scattering the remainder over that many labels, the opposite of 'concentrated'. A non-integer (e.g. 1.5) is silently truncated on write, so it is rejected rather than guessed.
+CRITICAL - Configuration error, aborting run: [CLM-128] spillover_rule 'concentrated': concentrated_labels must be a list of integer label ids, each in 0..3; got [99]. A bare number is not a list, and a non-integer such as 1.5 is refused rather than truncated.
 INFO - The failed run's folder '_scratch/CLM-128/{run}' was removed. Run with --keep-failed to keep its config and log.

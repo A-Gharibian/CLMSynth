@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # compat.py
-"""Optional dependencies imported where it is used."""
+"""Optional dependencies, imported where they are used."""
 
 import importlib
 import importlib.util

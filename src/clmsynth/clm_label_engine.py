@@ -3,16 +3,14 @@
 """
 Assigns synthetic labels L(x) to each point x given its existing
 ground-truth cluster c(x). Clusters and cluster membership are fixed
-inputs from upstream, this module only decides which label each point
+inputs from upstream; this module only decides which label each point
 gets, per the clm_label config schema.
 """
 
-import enum
 import functools
 import itertools
 import logging
 import math
-import warnings
 from collections import deque
 from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
 from fractions import Fraction
@@ -42,6 +40,7 @@ from .config_validation import (
     _check_sizing_cfg,
     _checked_block,
     _exact,
+    _given,
     _is_finite_real,
     _is_int,
     _noise_entry,
@@ -184,7 +183,7 @@ def _label_shares(cfg: dict[str, Any], rng: np.random.Generator,
         if warn and (given.size if isinstance(given, np.ndarray) else given):
             clm_warn(log, 301)
         proportions = [Fraction(1, M)] * M
-    elif cfg.get("proportions"):
+    elif _given(cfg.get("proportions")):
         proportions = cfg["proportions"]
         # [CLM-141] [CLM-106] reads only the sum, which a mapping's integer keys can
         # pass, as can a NaN entry or a negative one beside a share above it.
@@ -1164,63 +1163,116 @@ _RngLike = (int | np.integer[Any] | Sequence[int] | np.random.SeedSequence
             | np.random.BitGenerator | np.random.Generator | None)
 
 
-class _Unset(enum.Enum):
-    """`seed`'s default, so a call passing seed=None is told from one passing none."""
-    UNSET = enum.auto()
-
-
-def _base_seed(rng: _RngLike, seed: int | _Unset | None) -> int:
+def _base_seed(rng: _RngLike) -> int:
     """The one seed a call's streams start from (SPEC 7). An int `rng` is that seed,
     so rng=42 labels as seed=42 did; another `rng` gives one seed drawn from
     np.random.default_rng(rng), which advances a Generator passed in; None draws one
-    from the operating system. `seed` is the former name of `rng`."""
-    if seed is not _Unset.UNSET:
-        if rng is not None:
-            raise TypeError("Pass rng or seed, not both: seed is the former name of rng.")
-        rng = seed
+    from the operating system."""
     if rng is None:
         return _drawn_seed()
+    if isinstance(rng, (bool, np.bool_)):
+        raise TypeError(f"rng cannot be a boolean (got {rng!r}); pass an integer seed, "
+                        "a numpy.random.Generator, a SeedSequence, or None.")
     if isinstance(rng, (int, np.integer)):
         return int(rng)
     return int(np.random.default_rng(rng).integers(2**31))
 
 
-def _seed_renamed[**P, T](position: int) -> Callable[[Callable[P, T]], Callable[P, T]]:
-    """Warns a call that passes `seed`, the former name of `rng`, which goes in 0.8.0
-    (SPEC 7): a FutureWarning when it comes by position (index `position`), else a
-    DeprecationWarning."""
+def _reject_deprecated[**P, T](
+    *,
+    max_positional: int,
+    positional_replacements: Mapping[int, str],
+    keyword_replacements: Mapping[str, str],
+) -> Callable[[Callable[P, T]], Callable[P, T]]:
+    """Raises TypeError naming the replacement when a deprecated parameter is passed."""
     def decorate(func: Callable[P, T]) -> Callable[P, T]:
         @functools.wraps(func)
         def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
-            if len(args) > position:
-                warnings.warn(f"{func.__name__}: a seed passed by position goes in 0.8.0. "
-                              "Pass it as rng=, which gives the same labels for the same "
-                              "int.", FutureWarning, stacklevel=2)
-            elif "seed" in kwargs:
-                warnings.warn(f"{func.__name__}: seed= goes in 0.8.0. Pass rng= instead, "
-                              "which gives the same labels for the same int.",
-                              DeprecationWarning, stacklevel=2)
+            for name, replacement in keyword_replacements.items():
+                if name in kwargs:
+                    raise TypeError(f"{func.__name__}: '{name}' is deprecated; use {replacement}.")
+            if len(args) > max_positional:
+                detail = positional_replacements.get(len(args))
+                if detail is not None:
+                    raise TypeError(f"{func.__name__}: {detail}")
             return func(*args, **kwargs)
         return wrapper
     return decorate
 
 
-@_seed_renamed(3)
+@_reject_deprecated(
+    max_positional=3,
+    positional_replacements={
+        4: "positional 'seed' is deprecated; use 'rng' instead (e.g. rng=42).",
+        5: "positional 'seed' and 'report' are deprecated; use 'rng=' and 'report=' instead.",
+    },
+    keyword_replacements={
+        "seed": "'rng' instead (e.g. rng=42)",
+    },
+)
 def generate_clm_labels(cluster_labels: np.ndarray | pd.Series | Sequence[int],
                         coords: np.ndarray | None,
-                        cfg: dict[str, Any], seed: int | _Unset | None = _Unset.UNSET,
-                        report: dict[str, Any] | None = None, *,
+                        cfg: dict[str, Any], *,
+                        report: dict[str, Any] | None = None,
                         rng: _RngLike = None) -> pd.Series:
     """Generates one synthetic label column for an existing clustering.
 
-    ``rng`` seeds the call (Scientific Python SPEC 7). None draws a seed from the
-    operating system, so two calls differ; an int is the seed itself; any other
-    value goes to ``numpy.random.default_rng`` and one seed is drawn from the
-    Generator it gives. The label counts, the target search and the placement start
-    their streams from that seed. ``seed`` is the former name of ``rng``: it warns
-    and goes in 0.8.0; passing both raises TypeError.
+    Parameters
+    ----------
+    cluster_labels : array-like of int, shape (n_samples,)
+        Ground-truth cluster assignment of each sample (1-D ``numpy.ndarray``,
+        ``pandas.Series``, or sequence of integers). When a ``Series`` is passed,
+        its index is preserved on the returned ``Series``.
+    coords : numpy.ndarray of shape (n_samples, n_features) or None
+        A nonempty coordinate array must have one row per cluster label, including
+        under ``matching_mode='random'``. Random placement permits ``None``.
+        Active ``centroid_dependence``, ``feature_dependence``, or distance-based
+        ``competing_noise`` requires coordinates with at least two features.
+    cfg : dict
+        The ``clm_label`` configuration mapping (``num_classes``,
+        ``matching_mode``, and the settings for that mode).
+        For active ``feature_dependence``, use ``generate_additional_labels``
+        with a ``DatasetContext`` to supply column names. A direct call with an
+        unnamed coordinate array raises ``[CLM-125]``. Feature selectors must
+        be names. A numeric selector raises ``[CLM-141]``.
+    report : dict, optional
+        Keyword-only mapping updated in place. Custom rules produce an
+        ``assignment_matrix`` summary. Competing-noise entries produce a
+        ``competing_noise`` summary. A target metric adds ``scope``, ``type``,
+        ``requested``, and ``achieved``. Global targets also add ``alpha``,
+        ``highest``, ``highest_alpha``, and ``ceiling``.
+    rng : int, numpy.random.Generator or SeedSequence, optional
+        Keyword-only random seed or generator (Scientific Python SPEC 7). ``None``
+        draws a fresh seed from operating-system entropy, so two calls differ; an
+        ``int`` is used directly as the base seed; any other value is passed to
+        ``numpy.random.default_rng`` to draw one base seed. Label sizing, the
+        target search, and point placement each start from that base seed.
+
+    Returns
+    -------
+    pandas.Series
+        Integer synthetic labels in ``0 .. num_classes - 1``, named ``"clm_label"``,
+        with length ``n_samples`` (preserving ``cluster_labels.index`` when
+        ``cluster_labels`` is a ``Series``).
+
+    Raises
+    ------
+    TypeError
+        If ``rng`` is invalid (such as a ``bool``) or if deprecated ``seed`` or
+        extra positional arguments are supplied (use ``rng=`` and ``report=``).
+    MissingConfigKey
+        A ``KeyError`` subclass carrying ``[CLM-2xx]`` when a required key in
+        ``cfg`` is missing or empty.
+    InfeasibleAllocationError
+        A ``ValueError`` subclass carrying ``[CLM-15x]`` when requested counts
+        exceed cluster or label capacities, or when ``target_metric.strict``
+        refuses a missed target.
+    ValueError
+        Carrying ``[CLM-1xx]`` when ``cluster_labels``, ``coords``, or ``cfg``
+        fails validation, or ``[CLM-120]`` when no recall level is feasible under
+        a global ``target_metric``.
     """
-    seed = _base_seed(rng, seed)
+    seed = _base_seed(rng)
     cfg = _checked_block(cfg)
     rng = np.random.default_rng(seed)
     N = len(cluster_labels)

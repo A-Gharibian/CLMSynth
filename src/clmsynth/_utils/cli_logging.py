@@ -65,7 +65,5 @@ def configure_cli_logging(level: int = logging.INFO) -> None:
 
     root = logging.getLogger()
     for handler in root.handlers:
-        # Idempotent: a second call must not stack a second copy, which would
-        # escape an already-escaped backslash.
         if not any(isinstance(f, SingleLineFilter) for f in handler.filters):
             handler.addFilter(SingleLineFilter())

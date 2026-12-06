@@ -17,7 +17,7 @@ from typing import Any
 
 from .._utils.cli_logging import configure_cli_logging
 from .._utils.compat import import_optional_dependency
-from .._utils.config_files import UnusableDocument, parse_yaml
+from .._utils.config_files import UnusableDocument, is_json, parse_yaml
 from .._utils.write_files import write_text_atomic
 from ..clm_errors import MissingConfigKey
 from ..config_tree import default as setting_default
@@ -333,7 +333,7 @@ def generate_base_config(upstream_data: dict[str, Any],
     # The suffix picks the format, as clmsynth reads it. JSON has no comments, so
     # the template's stay behind.
     text = (json.dumps(config, indent=2, ensure_ascii=False) + "\n"
-            if Path(output_path).suffix.lower() == ".json" else rendered_yaml)
+            if is_json(output_path) else rendered_yaml)
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     write_text_atomic(output_path, text)
     log.info(f"Test data configuration successfully written to '{output_path}'")

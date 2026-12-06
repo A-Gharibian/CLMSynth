@@ -59,8 +59,7 @@ def _label_arrays(labels_true: ArrayLike, labels_pred: ArrayLike,
         problem = "labels_true and labels_pred each hold one group, where MCC is 0 and ARI 1"
     else:
         return t, p
-    raise ValueError(f"{problem}. CLMSynth is meant to be run as documented, which never "
-                     "passes such input to its metric functions.")
+    raise ValueError(problem)
 
 
 def clustering_ari(labels_true: ArrayLike, labels_pred: ArrayLike) -> float:
@@ -90,6 +89,7 @@ def clustering_mcc_pair(labels_true: ArrayLike, labels_pred: ArrayLike,
                         cluster: int | str, label: int) -> float:
     """Single-pair (2x2) Matthews correlation: one cluster vs the rest against
     one label vs the rest.
+
     Parameters
     ----------
     labels_true : array-like of int or str, shape (n_samples,)
@@ -136,17 +136,17 @@ def clustering_ari_pair(labels_true: ArrayLike, labels_pred: ArrayLike,
 
 
 def clustering_mcc(labels_true: ArrayLike, labels_pred: ArrayLike) -> float:
-    """
-    Gorodkin's K-category correlation coefficient (R_K), the
+    """Gorodkin's K-category correlation coefficient (R_K), the
     confusion-matrix generalization of MCC, adapted for comparing two
     clusterings.
 
-    scikit-learn's `matthews_corrcoef` already implements R_K for the
-    multiclass case, this wrapper adds the missing step, matching to maximise R_K.
-    but it assumes label i in y_true and label i in y_pred refer to the
-    same category. That holds in classification but not in clustering,
-    where cluster IDs are arbitrary and the number of clusters can differ
-    between the ground truth and a candidate partition.
+    scikit-learn's ``matthews_corrcoef`` already implements R_K for the
+    multiclass case, but it assumes label ``i`` in ``y_true`` and label ``i``
+    in ``y_pred`` refer to the same category. That holds in classification
+    but not in clustering, where cluster IDs are arbitrary and the number of
+    clusters can differ between the ground truth and a candidate partition.
+    This wrapper adds the missing step: matching predicted clusters to true
+    clusters to maximize R_K.
 
     Parameters
     ----------
@@ -245,6 +245,7 @@ class MetricCeilings:
     @staticmethod
     def rk_ceiling(cluster_sizes: ArrayLike, label_sizes: ArrayLike) -> float:
         """Maximum of `clustering_mcc` (R_K) over every labeling with these sizes.
+
         Parameters
         ----------
         cluster_sizes : array-like of int

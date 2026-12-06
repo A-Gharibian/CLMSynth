@@ -48,12 +48,8 @@ import pandas as pd
 import pytest
 
 import clmsynth
-from clmsynth import clm_errors, run_pipeline
+from clmsynth import _single_run, clm_errors, run_pipeline
 from clmsynth._single_run import PER_DATASET_CODES
-
-# The Agg backend is selected once in conftest, before any test module is
-# imported, so no GUI toolkit is initialized even if something reaches
-# matplotlib despite the plot suppression below.
 from clmsynth.byoc_source import fetch_byoc_data
 from clmsynth.clm_errors import collect_codes
 from clmsynth.clm_label_engine import generate_clm_labels
@@ -68,7 +64,7 @@ BANDS = {
 }
 
 
-MECHANISM_OVERRIDES = {**dict.fromkeys(PER_DATASET_CODES, LOGGED), 120: LOGGED}
+MECHANISM_OVERRIDES = {**dict.fromkeys(PER_DATASET_CODES, LOGGED), 120: LOGGED, 153: RAISES}
 
 
 def _catalog_dir() -> Path:
@@ -101,8 +97,6 @@ def _fixtures():
             continue
         for cfg in sorted(band_dir.glob("CLM-*.yaml")):
             code = int(cfg.stem.split("-")[1])
-            if code == 153:   # refused by the config check, before any dataset
-                continue
             yield pytest.param(cfg, MECHANISM_OVERRIDES.get(code, BANDS[band]), id=cfg.stem)
 
 
@@ -117,16 +111,24 @@ def test_catalog_is_present():
     assert FIXTURES, "no catalog fixtures collected from " + str(CATALOG)
     bands = {cast(Path, p.values[0]).parent.name for p in FIXTURES}
     assert bands == set(BANDS), "a whole catalog band is missing: " + str(bands)
+    assert any(p.id == "CLM-153" for p in FIXTURES), "missing over-budget recall case"
 
 
 @pytest.mark.parametrize("config_path,mechanism", FIXTURES)
-def test_catalog_diagnostic_fires(config_path, mechanism, tmp_path, caplog, yaml):
+def test_catalog_diagnostic_fires(config_path, mechanism, tmp_path, caplog, yaml, monkeypatch):
     """Each catalog config must still produce the diagnostic it documents."""
-    code = config_path.stem.split("-")[1]  # "CLM-101" -> "101"
+    code = int(config_path.stem.split("-")[1])
     tag = f"[CLM-{code}]"
 
     config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     source = str(config["global_settings"]["data_source"]).lower()
+    if code == 153:
+        assert "target_metric" not in config["label_generation"]["clm_label"]
+
+        def unexpected_fetch(*args, **kwargs):
+            pytest.fail("the over-budget recall should be refused before fetching a dataset")
+
+        monkeypatch.setattr(_single_run, "_fetch_from", unexpected_fetch)
 
     # Catalog paths are relative to the catalog root, which is what makes a
     # fixture reproducible by hand (`cd docs/troubleshooting_catalog && python -m
@@ -154,17 +156,16 @@ def test_catalog_diagnostic_fires(config_path, mechanism, tmp_path, caplog, yaml
             with pytest.raises((ValueError, KeyError)) as excinfo:
                 run_pipeline(source, config, csv_dir, png_dir, txt_dir)
             exc = excinfo.value
-            # The code is attached twice by design (message prefix and .code
-            # attribute); accept either so neither can drift unnoticed.
-            assert tag in str(exc) or str(getattr(exc, "code", "")) == code, (
-                f"expected {tag} , got: {exc}"
-            )
+            assert str(exc).startswith(tag), f"expected {tag} prefix, got: {exc}"
+            assert getattr(exc, "code", None) == code
+            if code == 153:
+                assert isinstance(exc, clm_errors.InfeasibleAllocationError)
             return
 
         run_pipeline(source, config, csv_dir, png_dir, txt_dir)
 
     # The record's own code: the tag can also appear inside another code's message.
-    assert any(getattr(r, "clm_code", None) == int(code) for r in caplog.records), (
+    assert any(getattr(r, "clm_code", None) == code for r in caplog.records), (
         f"no record carries {tag}. Captured:\n{caplog.text}")
 
 
@@ -496,11 +497,12 @@ def test_generate_config_creates_the_folder_of_its_output(tmp_path):
 
 
 @pytest.mark.usefixtures("yaml")
-def test_generate_config_falls_back_to_the_suggested_num_classes(tmp_path):
+@pytest.mark.parametrize("filename", ["config.json", "config.JSON."])
+def test_generate_config_falls_back_to_the_suggested_num_classes(tmp_path, filename):
     """The value the wizard suggests, from questions.py; it wrote 4."""
     from clmsynth._config_gen.generate_config import generate_base_config
 
-    out = tmp_path / "config.json"
+    out = tmp_path / filename
     generate_base_config({"matching_mode": "perfect"}, output_path=str(out))
     block = json.loads(out.read_text(encoding="utf-8"))["label_generation"]["clm_label"]
     assert block["num_classes"] == 3
@@ -509,8 +511,7 @@ def test_generate_config_falls_back_to_the_suggested_num_classes(tmp_path):
 @pytest.mark.parametrize("extra", [{"n_label": 5}, {"label_generation": {"n_labels": 5}}],
                          ids=["misspelt", "a-whole-config"])
 def test_a_payload_key_nothing_reads_is_refused(extra, tmp_path, monkeypatch, caplog, yaml):
-    """It was dropped without a word: `n_label: 5` wrote one label, and a whole config
-    given as a payload rendered the defaults (Settled, 2026-11-12)."""
+    """`clmsynth-config` exits 2 without writing when given an unread payload key."""
     import clmsynth._config_gen.generate_config as generate_config
 
     payload, out = tmp_path / "payload.yaml", tmp_path / "out.yaml"
@@ -572,7 +573,7 @@ _MISSED_TARGET: dict[str, Any] = {"num_classes": 2, "matching_mode": "custom",
 
 
 def test_collect_codes_is_public_in_clm_errors_only():
-    """Settled 2026-11-12: not in the top-level __all__."""
+    """`collect_codes` is exported in `clm_errors.__all__`, not in `clmsynth.__all__`."""
     assert "collect_codes" in clm_errors.__all__
     assert "collect_codes" not in clmsynth.__all__
 
