@@ -201,7 +201,7 @@ def lookup(block: Any, path: str) -> Any:
                   "target_metric": {"type": "mcc", "value": 0.5}},
                  ["assignment_matrix.0.recall_target"], id="solved-recall-CLM-303"),
     pytest.param({"num_classes": 2, "matching_mode": "single",
-                  "single_match": {"cluster": 0, "label": 0, "recall_target": 0.5},
+                  "single_match": {"cluster": 0, "label": 0, "recall_target": None},
                   "assignment_matrix": [], "split_rule": "equal",
                   "target_metric": {"type": "mcc", "value": 0.5, "scope": "pair",
                                     "max_iter": 5, "probe_seed": 3}},
@@ -220,7 +220,7 @@ def lookup(block: Any, path: str) -> Any:
                   "single_match": {"cluster": 0, "label": 0}, "concentrated_labels": [1],
                   "centroid_dependence": {"enabled": True, "profile": "linear",
                                           "steepness": 2.0},
-                  "typo": 1},
+                  "typo": None},
                  ["concentrated_labels", "centroid_dependence.steepness", "typo"],
                  id="read-only-where-it-applies"),
 ])
@@ -288,6 +288,12 @@ def test_defaults_are_filled_where_they_are_read():
                   "assignment_matrix": [{"clusters": [0], "label": 0}],
                   "target_metric": {"type": "mcc", "value": 0.5, "probe_seed": -1}},
                  "target_metric.probe_seed", -1, id="malformed-probe-seed-CLM-141"),
+    pytest.param({"num_classes": 2, "matching_mode": "single",
+                  "single_match": {"cluster": 0, "label": 0}, "typo": 1},
+                 "typo", 1, id="unknown-key-CLM-141"),
+    pytest.param({"num_classes": 2, "matching_mode": "random",
+                  "centroid_dependence": False},
+                 "centroid_dependence", False, id="random-falsy-centroid-CLM-141"),
 ])
 def test_what_a_run_refuses_stays_as_written(clm, path, expected):
     """Filling a required key in, or repairing a malformed one, would make the

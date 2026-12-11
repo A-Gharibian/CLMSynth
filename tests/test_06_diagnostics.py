@@ -336,6 +336,95 @@ def test_generate_config_writes_nothing_the_engine_refuses(overrides, expected, 
 
 
 @pytest.mark.usefixtures("yaml")
+def test_generated_and_direct_diagnostics_match_for_falsy_and_malformed_values(tmp_path):
+    """R05: direct calls and clmsynth-config emit identical diagnostics for rejected
+    falsy/wrong-shape values, while documented empty and null controls succeed."""
+    from types import MappingProxyType
+
+    from clmsynth._config_gen.generate_config import (
+        RefusedSettings,
+        format_yaml_snippet,
+        generate_base_config,
+    )
+
+    assert format_yaml_snippet({}) == "      {}"
+    assert format_yaml_snippet(MappingProxyType({})) == "      {}"
+    assert format_yaml_snippet([]) == "      []"
+    assert format_yaml_snippet(()) == "      []"
+    assert format_yaml_snippet(False) == "      false"
+    assert format_yaml_snippet(0) == "      0"
+    assert format_yaml_snippet("") == '      ""'
+
+    clusters = np.repeat([0, 1, 2, 3], 25)
+    coords = np.random.default_rng(0).normal(size=(100, 2))
+    base_clm: dict[str, Any] = {
+        "num_classes": 4,
+        "matching_mode": "custom",
+        "assignment_matrix": [{"clusters": [0], "label": 0, "recall_target": 0.8}],
+    }
+    falsy_list: tuple[Any, ...] = (False, 0, "", [])
+    falsy_dict: tuple[Any, ...] = (False, 0, "", {})
+    falsy_conc: tuple[Any, ...] = (0, False, "", {}, [])
+    bad_tag_values: tuple[Any, ...] = (False, 0, {}, 5)
+    base_payload: dict[str, Any] = {
+        **MINIMAL_PAYLOAD,
+        "balance": "balanced",
+        "proportions": [],
+        "centroid_enabled": False,
+    }
+    cases: list[tuple[dict[str, Any], int]] = [
+        *[({"matching_mode": "random", "feature_dependence": v}, 141) for v in falsy_dict],
+        *[({"target_metric": v}, 141) for v in falsy_list],
+        *[({"matching_mode": "random", "target_metric": v}, 114) for v in falsy_list],
+        *[({"competing_noise": v}, 141) for v in falsy_dict],
+        *[({"feature_dependence": v}, 141) for v in falsy_dict],
+        *[({"assignment_matrix": v}, 141) for v in falsy_dict],
+        *[({"matching_mode": "single", "single_match": v}, 141) for v in falsy_list],
+        *[({"balance": "unbalanced", "proportions": v}, 141) for v in falsy_dict],
+        *[({"balance": "unbalanced", "skew_rule": "geometric", "skew_params": v}, 131)
+          for v in falsy_list],
+        *[({"spillover_rule": "concentrated", "concentrated_labels": v}, 128)
+          for v in falsy_conc],
+    ]
+    out = tmp_path / "rejected.yaml"
+    for overrides, code in cases:
+        with pytest.raises(ValueError) as direct_exc:
+            generate_clm_labels(clusters, coords, {**base_clm, **overrides}, rng=1)
+        with pytest.raises(ValueError) as gen_exc:
+            generate_base_config({**base_payload, **overrides}, output_path=str(out))
+        assert not out.exists()
+        assert getattr(direct_exc.value, "code", None) == code
+        assert getattr(gen_exc.value, "code", None) == code
+        assert str(gen_exc.value) == str(direct_exc.value)
+
+    for bad_tags in bad_tag_values:
+        with pytest.raises(RefusedSettings, match=r"byoc_suite\.tag_columns"):
+            generate_base_config(
+                {**base_payload, "data_source": "byoc", "batteries": ["local"],
+                 "datasets": ["solo"], "tag_columns": bad_tags},
+                output_path=str(out),
+            )
+        assert not out.exists()
+
+    controls: list[dict[str, Any]] = [
+        {"balance": "unbalanced", "proportions": [], "skew_rule": "geometric"},
+        {"balance": "unbalanced", "proportions": None, "skew_rule": "geometric"},
+        {"target_metric": {}},
+        {"target_metric": None},
+        {"target_metric": {"type": None, "value": None}},
+        {"competing_noise": []},
+        {"feature_dependence": []},
+        {"assignment_matrix": ()},
+        {"balance": "unbalanced", "skew_rule": "geometric", "skew_params": {}},
+        {"spillover_rule": "concentrated", "concentrated_labels": None},
+    ]
+    for idx, ctrl in enumerate(controls):
+        ctrl_out = tmp_path / f"ctrl_{idx}.yaml"
+        generate_base_config({**base_payload, **ctrl}, output_path=str(ctrl_out))
+        assert ctrl_out.is_file()
+
+
+@pytest.mark.usefixtures("yaml")
 def test_generate_config_warns_about_an_unknown_data_source(tmp_path, caplog):
     """data_source is not a clm_label key, so the engine never sees it; the run
     refuses an unknown one, and the renderer says so."""

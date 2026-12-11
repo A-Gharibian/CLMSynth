@@ -16,7 +16,7 @@ Bands::
 import contextlib
 import contextvars
 import logging
-from collections.abc import Generator, Mapping
+from collections.abc import Iterator, Mapping
 from typing import Final
 
 from .config_tree import choices
@@ -267,7 +267,7 @@ def clm_warn(log: logging.Logger, code: int, **kw: object) -> None:
 
 
 @contextlib.contextmanager
-def collect_codes() -> Generator[list[int], None, None]:
+def collect_codes() -> Iterator[list[int]]:
     """Collects the code of every 3xx warning issued inside the block, in order,
     regardless of the logging configuration visibility. Blocks nest. Errors are not collected:
     they carry their code on the exception (``exc.code``). A warning issued in a worker

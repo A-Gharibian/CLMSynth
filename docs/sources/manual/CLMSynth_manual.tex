@@ -1,5 +1,5 @@
 % !CLMSynth-doc = manual
-% !CLMSynth-version = 0.8.0rc1
+% !CLMSynth-version = 0.8.0rc2
 % These two lines are a machine-readable marker, and checks the version above against the
 % package version so documentation cannot fall behind a release.
 
@@ -203,7 +203,7 @@ L = generate_clm_labels(cluster_labels=c, coords=X, cfg=config, rng=42)
 \newpage
 
 \section{Example Outputs}
-The global $R_K$/ARI between an $M$-label and a $K$-cluster partition has no closed form, which is why \texttt{scope: global} is solved numerically. The compact closed-form expression $TP^\star$ inverts the \emph{single} confusion table MCC (what \texttt{scope: pair} evaluates), which is why that mode reaches its target without a search. Maximizing over matchings lifts $R_K$'s null expectation above $0$, while ARI needs no alignment and stays centered on it (config A2). That is why the CLM target for single-match configurations A3 and D1 is feasible in table~\ref{tab:g2mg-outcomes}. Configurations A4 and B1--B3 share one set of rules (labels sized $[1024,614,410]$, one rule per label); B1 and B2 request possible values within their configuration (solver within the tolerance $0.01$), while B3, a 3-label partition of a 2-cluster dataset, requests $\mathrm{MCC}$ $=0.99$, which is not possible. The solver returns the closest feasible value, $0.718$, the maximum attainable for this configuration. C1--C3 differ only in spatial placement.
+The global $R_K$/ARI between an $M$-label and a $K$-cluster partition has no closed form, which is why \texttt{scope: global} is solved numerically. The compact closed-form expression $TP^\star$ inverts the \emph{single} confusion table MCC (what \texttt{scope: pair} evaluates), which is why that mode reaches its target without a search. Maximizing over matchings lifts $R_K$'s null expectation above $0$, while ARI needs no alignment and stays centered on it (config A2). That is why the CLM target for single-match configurations A3 and D1 is feasible in table~\ref{tab:g2mg-outcomes}. Configurations A4 and B1--B3 share one set of rules (labels sized $[1024,614,410]$, one rule per label); B1 and B2 request possible values within their configuration (solver within the tolerance $0.01$), while B3, a 3-label partition of a 2-cluster dataset, requests $\mathrm{MCC}$ $=0.99$, which is not possible. The solver returns the closest feasible value, $0.718$, the maximum attainable for this configuration. C1--C4 differ only in spatial placement.
 
 \begin{table}[!h]
 \centering\tiny
@@ -221,12 +221,14 @@ B3 & custom + solve MCC$=0.99$, max\_iter 15 & unreachable; non-convergence + de
 C1 & single largest + centroid linear/core & MCC $=$ A3 (placement in 4-D) & MCC $=0.279$, ARI $=0.166$\\
 C2 & single largest + centroid exp/boundary & same contingency as C1 & MCC $=0.279$, ARI $=0.166$\\
 C3 & single largest + centroid step/core & same contingency as C1 & MCC $=0.279$, ARI $=0.166$\\
+C4\footnotemark & single largest + \texttt{Feature\_1} step/high & same contingency as C1--C3 (upper-half \texttt{Feature\_1} in cluster 1) & MCC $=0.279$, ARI $=0.166$\\
 D1 & single (cluster 1, $M{=}2$) & fills cluster exactly; MCC $\approx 1$ & MCC $=1.000$, ARI $=1.000$\\
 \bottomrule
 \end{tabular}
 \caption{Cluster--label matching outcomes on \texttt{g2mg\_4\_20} ($N=2048$, 4-D, $K=2$ clusters of 1024 points, reference labeling \texttt{labels0}).}
 \label{tab:g2mg-outcomes}
 \end{table}
+\footnotetext{Added in v0.8.0 (not in the \emph{SoftwareX} article's 11-row table) to illustrate \texttt{feature\_dependence}; requires named feature columns via \texttt{DatasetContext}/\texttt{generate\_additional\_labels} or a pipeline run.}
 
 \newpage
 \begin{versionhistory}
@@ -240,6 +242,7 @@ Changes from after the published article, behavior, diagnostics and label alloca
     \vhEntry{0.7.8}{2026-11-17}{AG}{A dataset cache for \texttt{clustbench} and \texttt{mdcgen}, \texttt{[CLM-312]} ignores settings checked before the first dataset.}
     \vhEntry{0.7.9}{2026-11-22}{AG}{Patch release: This update is the final patch before conda distribution.}
     \vhEntry{0.8.0rc1}{2026-12-06}{AG}{Release candidate for TestPyPI. For detailed changes, visit CHANGELOG.md in the software GitHub repository page.}
+    \vhEntry{0.8.0rc2}{2026-12-11}{AG}{Second release candidate for TestPyPI: validation, failed-run replay, decision map, and documentation updates.}
 \end{versionhistory}
 \newpage
 \begin{versionhistory}
@@ -299,5 +302,5 @@ Python is distributed under the Python Software Foundation License V.2. This pro
 
 
 \includepdf[pages=-]{CLMSynth_configuration_troubleshooting.pdf}
-\includepdf[pages=-]{engine_decision_map_v080b0.pdf}
+\includepdf[pages=-]{engine_decision_map_v080.pdf}
 \end{document}

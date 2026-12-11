@@ -1296,6 +1296,84 @@ def test_keep_failed_keeps_the_config_and_the_log_of_why(tmp_path, monkeypatch):
     assert "[CLM-105]" in log_text, log_text
 
 
+@pytest.mark.parametrize("ext", [".json", ".yaml"])
+def test_keep_failed_preserves_and_replays_clm_and_early_rejects(tmp_path, request, ext):
+    """R06: --keep-failed preserves rejected clm_label blocks and early root/section
+    rejections so replaying the saved config reproduces the same diagnostic."""
+    yaml_mod = request.getfixturevalue("yaml") if ext == ".yaml" else None
+    base_clm = {
+        "num_classes": 4,
+        "matching_mode": "custom",
+        "assignment_matrix": [{"clusters": [0], "label": 0, "recall_target": 0.5}],
+    }
+
+    def base_cfg(out_dir: Path, clm: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "global_settings": {"data_source": "fabricated_data", "output_dir": str(out_dir)},
+            "fabricated_data_suite": {"batteries": ["fabricated"], "datasets": ["baseline_4class"]},
+            "label_generation": {"n_labels": 1, "seed": 9, "clm_label": clm},
+        }
+
+    cases = [
+        ("random_cd_false", lambda out: base_cfg(
+            out, {"num_classes": 4, "matching_mode": "random", "centroid_dependence": False}),
+         "[CLM-141]", "centroid_dependence", "False"),
+        ("random_fd_false", lambda out: base_cfg(
+            out, {"num_classes": 4, "matching_mode": "random", "feature_dependence": False}),
+         "[CLM-141]", "feature_dependence", "False"),
+        ("prop_false", lambda out: base_cfg(
+            out, {**base_clm, "balance": "unbalanced", "proportions": False}),
+         "[CLM-141]", "proportions", "False"),
+        ("clm_typo", lambda out: base_cfg(out, {**base_clm, "balnce": "unbalanced"}),
+         "[CLM-141]", "clm_label", "'balnce'"),
+        ("root_typo", lambda out: {**base_cfg(out, base_clm), "extra_root": 99},
+         "[CLM-141]", "the config", "'extra_root'"),
+        ("global_typo", lambda out: {
+            **base_cfg(out, base_clm),
+            "global_settings": {"data_source": "fabricated_data", "output_dir": str(out),
+                                "outpt_dir": "X"}},
+         "[CLM-141]", "global_settings", "'outpt_dir'"),
+        ("label_typo", lambda out: {
+            **base_cfg(out, base_clm),
+            "label_generation": {"n_labels": 1, "n_label": 2, "clm_label": base_clm}},
+         "[CLM-141]", "label_generation", "'n_label'"),
+        ("n_labels_false", lambda out: {
+            **base_cfg(out, base_clm),
+            "label_generation": {"n_labels": False, "clm_label": base_clm}},
+         "label_generation.n_labels", "whole number", "False"),
+    ]
+
+    for name, make_cfg, code_tok, key_tok, val_tok in cases:
+        case_dir = tmp_path / f"{name}_{ext[1:]}"
+        out_1, out_2 = case_dir / "out1", case_dir / "out2"
+        src_path = case_dir / f"cfg{ext}"
+        src_path.parent.mkdir(parents=True, exist_ok=True)
+        doc_1 = make_cfg(out_1)
+        src_path.write_text(
+            yaml_mod.safe_dump(doc_1, sort_keys=False) if yaml_mod else json.dumps(doc_1),
+            encoding="utf-8",
+        )
+        assert run_single(str(src_path), render_plots=False, keep_failed=True) == 2
+        (run_1,) = out_1.iterdir()
+        kept_cfg = run_1 / "info" / f"{run_1.name}{ext}"
+        log_1 = (run_1 / "info" / f"{run_1.name}.log").read_text(encoding="utf-8")
+        assert kept_cfg.is_file()
+        assert code_tok in log_1 and key_tok in log_1 and val_tok in log_1, log_1
+
+        saved = (yaml_mod.safe_load(kept_cfg.read_text(encoding="utf-8"))
+                 if yaml_mod else json.loads(kept_cfg.read_text(encoding="utf-8")))
+        saved["global_settings"]["output_dir"] = str(out_2)
+        replay_path = case_dir / f"replay{ext}"
+        replay_path.write_text(
+            yaml_mod.safe_dump(saved, sort_keys=False) if yaml_mod else json.dumps(saved),
+            encoding="utf-8",
+        )
+        assert run_single(str(replay_path), render_plots=False, keep_failed=True) == 2
+        (run_2,) = out_2.iterdir()
+        log_2 = (run_2 / "info" / f"{run_2.name}.log").read_text(encoding="utf-8")
+        assert code_tok in log_2 and key_tok in log_2 and val_tok in log_2, log_2
+
+
 def test_a_run_folder_is_named_by_run_and_its_files_by_dataset(tmp_path, monkeypatch, caplog):
     """YYYYMMDD_HHMMSS_<Source>/: per-dataset files in csv/ and info/, and the
     run's own config and log in info/, named after the folder. The log names the

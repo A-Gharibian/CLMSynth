@@ -103,7 +103,18 @@ def _resolve_label_generation(label_cfg: Mapping[str, Any], label_seed: int) -> 
     # label; an n_labels of the wrong type keeps it, for the run to refuse.
     generates = not (_is_int(n_labels) and n_labels <= 0)
     if generates and "clm_label" in label_cfg:
-        out["clm_label"] = _resolve_clm(label_cfg["clm_label"])
+        from .clm_errors import MissingConfigKey
+        from .clm_label_engine import _check_config
+
+        clm = label_cfg["clm_label"]
+        try:
+            _check_config(clm, warn=False)
+        except (ValueError, MissingConfigKey) as e:
+            out["clm_label"] = (
+                plain(clm) if getattr(e, "code", None) is not None else _resolve_clm(clm)
+            )
+        else:
+            out["clm_label"] = _resolve_clm(clm)
     return out
 
 

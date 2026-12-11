@@ -4,7 +4,7 @@
 
 import signal
 import threading
-from collections.abc import Generator
+from collections.abc import Iterator
 from contextlib import contextmanager
 
 __all__ = ["Terminated", "sigterm_raises"]
@@ -20,7 +20,7 @@ def _raise_terminated(signum: int, frame: object) -> None:
 
 
 @contextmanager
-def sigterm_raises() -> Generator[None, None, None]:
+def sigterm_raises() -> Iterator[None]:
     """Turn SIGTERM into Terminated while a run is on the main thread."""
     if threading.current_thread() is not threading.main_thread():
         yield

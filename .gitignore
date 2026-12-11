@@ -70,12 +70,12 @@ coverage.xml
 cover/
 
 # Sphinx documentation
-docs/_build/
-docs/conf.py
-docs/index.md
-docs/readme.md
-docs/api/
-docs/requirements-docs.txt
+docs/site/_build/
+docs/site/api/generated/
+
+# Published manual folder (cited in the SoftwareX article: always tracked).
+!docs/manual/
+!docs/manual/**
 
 # Jupyter Notebook
 .ipynb_checkpoints
@@ -96,6 +96,7 @@ venv/
 ENV/
 env.bak/
 venv.bak/
+miniforge/
 
 # Type checkers
 .mypy_cache/

@@ -5,7 +5,7 @@ name: clmsynth
 channels:
   - conda-forge
 dependencies:
-  - python>=3.12
+  - python>=3.13
   - numpy>=2.3.0
   - pandas>=2.3
   - scipy>=1.16.0

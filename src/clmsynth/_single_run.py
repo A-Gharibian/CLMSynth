@@ -895,28 +895,33 @@ def run_single(config_path: str, render_plots: bool = True, keep_failed: bool = 
     raw_source = global_settings.get("data_source")
     data_source = str(default("global_settings.data_source") if raw_source is None
                       else raw_source).lower()
-    # Status 2 before anything is created, like a config that cannot be loaded.
+    # Status 2 before anything is created, unless --keep-failed can write the raw config.
+    early_error: ValueError | None = None
+    problems: list[str] = []
     try:
         problems = _config_problems(config, data_source)
     except ValueError as e:
-        log.critical(f"Configuration file '{config_path}': {e}", extra=_coded(e))
-        return 2
-    if not allow_network_paths:
-        problems += _network_path_problems(config, data_source)
-    if problems:
-        for problem in problems:
-            log.critical(f"Configuration file '{config_path}': {problem}")
-        return 2
+        early_error = e
+    net_problems = [] if allow_network_paths else _network_path_problems(config, data_source)
+    if early_error is None:
+        problems += net_problems
 
     raw_output_dir = global_settings.get("output_dir")
     if raw_output_dir is None or raw_output_dir == "":
         raw_output_dir = default("global_settings.output_dir")
-    try:
-        base_dir = Path(raw_output_dir)
-    except TypeError:
+    can_keep = isinstance(raw_output_dir, (str, os.PathLike)) and not net_problems
+    if (early_error is not None or problems) and not (keep_failed and can_keep):
+        if early_error is not None:
+            log.critical(f"Configuration file '{config_path}': {early_error}",
+                         extra=_coded(early_error))
+        for problem in problems:
+            log.critical(f"Configuration file '{config_path}': {problem}")
+        return 2
+    if not isinstance(raw_output_dir, (str, os.PathLike)):
         log.critical(f"Configuration file '{config_path}': global_settings.output_dir must be "
                      f"a string, got {type(raw_output_dir).__name__}")
         return 2
+    base_dir = Path(raw_output_dir)
     # Reporting where `output_dir` is (a configuration is a shareable artifact, see
     # SECURITY.md) rather than restricting.
     log.info(f"Output directory: '{resolved_for_report(base_dir)}'.")
@@ -970,16 +975,27 @@ def run_single(config_path: str, render_plots: bool = True, keep_failed: bool = 
             if not render_plots:
                 log.info("Plot rendering is off: png/ stays empty and matplotlib is "
                          "never imported.")
-            # Checked above, before the folder: not again.
-            n_ok = (_run_datasets(data_source, config, csv_dir, png_dir, info_dir,
-                                  render_plots, config_file, outcome, cache)
-                    if _announce_source(data_source) else 0)
-            exit_code = _exit_status(outcome)
-            if n_ok == 0:
-                log.error("No datasets were successfully processed.")
+            if early_error is not None or problems:
+                _write_resolved_config(config_file, config)
+                if early_error is not None:
+                    log.critical(f"Configuration file '{config_path}': {early_error}",
+                                 extra=_coded(early_error))
+                for problem in problems:
+                    log.critical(f"Configuration file '{config_path}': {problem}")
+                exit_code = 2
             else:
-                log.info(f"Pipeline ready. {n_ok} dataset(s) processed. "
-                         f"Output folder: '{run_dir}'.")
+                # Checked above, before the folder: not again.
+                n_ok = (_run_datasets(data_source, config, csv_dir, png_dir, info_dir,
+                                      render_plots, config_file, outcome, cache)
+                        if _announce_source(data_source) else 0)
+                exit_code = _exit_status(outcome)
+                if keep_failed and exit_code not in (0, 3) and not config_file.exists():
+                    _write_resolved_config(config_file, config)
+                if n_ok == 0:
+                    log.error("No datasets were successfully processed.")
+                else:
+                    log.info(f"Pipeline ready. {n_ok} dataset(s) processed. "
+                             f"Output folder: '{run_dir}'.")
         except (ValueError, TypeError, MissingConfigKey) as e:
             # A coded [CLM-1xx] or [CLM-2xx] configuration error was logged at
             # CRITICAL where _run_datasets re-raised it. An uncoded one is a malformed

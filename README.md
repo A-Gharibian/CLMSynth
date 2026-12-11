@@ -3,7 +3,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/clmsynth)](https://pypi.org/project/clmsynth/)
 [![Release](https://img.shields.io/github/v/release/A-Gharibian/CLMSynth?include_prereleases&sort=semver)](https://github.com/A-Gharibian/CLMSynth/releases)
-[![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14%20%7C%203.15-blue)](https://github.com/A-Gharibian/CLMSynth/blob/main/pyproject.toml)
+[![Python](https://img.shields.io/badge/python-3.13%20%7C%203.14%20%7C%203.15-blue)](https://github.com/A-Gharibian/CLMSynth/blob/main/pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](https://github.com/A-Gharibian/CLMSynth/blob/main/LICENSE.txt)
 [![CI](https://img.shields.io/github/actions/workflow/status/A-Gharibian/CLMSynth/ci.yml?branch=main&label=CI)](https://github.com/A-Gharibian/CLMSynth/actions/workflows/ci.yml)
 [![Project status: active](https://img.shields.io/badge/repo%20status-active-brightgreen)](https://www.repostatus.org/#active)
@@ -19,7 +19,8 @@ labels whose relationship to those clusters is characterized by a user-defined c
 
 ## Install
 
-Requires Python 3.12 or newer.
+Requires Python 3.13 or newer. Runs on Python 3.12 (tested).
+Does not run on Python 3.11 or older.
 
 ```bash
 pip install "clmsynth[yaml,viz]"
@@ -34,8 +35,8 @@ PyYAML, which reads and writes config files other than `.json`; the wizard and
 **Start with the wizard.** `clmsynth-wizard` asks a question per setting and
 writes a runnable config, which is the entry point that needs no files from the
 repository. `clmsynth-config` renders a config from a payload file
-instead; the repository's `docs/examples/` holds one, `hepta_payload.yaml`, and an
-offline config, `example_config.json`. The package ships neither of them.
+instead; the repository's `docs/examples/` holds one, `hepta_payload.yaml`, and two
+offline configs, `example_config.json` and `target_ari_config.json`. The package ships none of them.
 
 Working on CLMSynth itself, from a clone:
 
@@ -65,6 +66,7 @@ and can run without a config file (`load_config` is the only thing that reads on
 For example, you can run: `your algorithm → CLMSynth → measure → tune the
 algorithm`. The engine is a pure function of two arrays, a dictionary, and a seed.
 The dictionary below (from the `clm_label` documented in the manual) runs directly:
+
 ```python
 import numpy as np
 from clmsynth import generate_clm_labels, clustering_mcc
@@ -92,7 +94,55 @@ which ends in a frame of features, with `Cluster_n` and `Label_n` columns. A fet
 frame is only a `DataFrame` carrying a `GroundTruth_*` column so that a
 local array can be built without going through the data source route.
 
+### Generate synthetic datasets with a target Adjusted Rand Index (ARI)
+
+`target_metric` also solves for a requested Adjusted Rand Index (`type: "ari"`), including
+when the number of synthetic classes differs from the number of ground-truth clusters.
+Below, 3 balanced classes are generated across 4 clusters (`K = 4`, `M = 3`, with label `0`
+spanning clusters `0` and `1`) at a target `ARI = 0.5`:
+
+```python
+import numpy as np
+from clmsynth import clustering_ari, generate_clm_labels
+
+clusters = np.repeat([0, 1, 2, 3], 200)                              # 4 clusters, 800 points
+X = np.repeat([[0., 0.], [5., 0.], [0., 5.], [5., 5.]], 200, axis=0)
+
+cfg = {
+    "num_classes": 3,                                                # 3 classes != 4 clusters
+    "balance": "balanced",
+    "matching_mode": "custom",
+    "assignment_matrix": [
+        {"label": 0, "clusters": [0, 1]},                            # merge clusters 0 and 1
+        {"label": 1, "clusters": [2]},
+        {"label": 2, "clusters": [3]},
+    ],
+    "target_metric": {"type": "ari", "value": 0.5, "tolerance": 0.01},
+}
+
+report = {}
+labels = generate_clm_labels(clusters, X, cfg, report=report, rng=42)
+achieved = clustering_ari(clusters, labels)
+print(f"requested={cfg['target_metric']['value']:.2f}, achieved={achieved:.4f} "
+      f"(ceiling={report['ceiling']:.4f})")
+# requested=0.50, achieved=0.4991 (ceiling=0.7994)
+```
+
+The standalone offline config `docs/examples/target_ari_config.json` runs the same
+4-cluster → 3-class `ARI = 0.5` specification through the CLI (`clmsynth docs/examples/target_ari_config.json`).
+
+**Reading `tolerance` when an exact target is infeasible.** Allocation places whole points,
+and unequal or imbalanced group counts cap the highest ARI any labeling with those sizes can
+reach (`report["ceiling"]`, here `0.7994`; rule constraints can hold a configuration lower,
+recorded in `report["highest"]`). `tolerance` (default `0.01`) sets the `value ± tolerance`
+band accepted as a match. When a target cannot be reached within `tolerance`—for example,
+requesting `value: 0.9` above the `0.7994` ceiling—the solver logs `[CLM-306]` and still
+returns the closest feasible labeling, so always read the measured `clustering_ari(clusters, labels)`
+(or `report["achieved"]`) as the delivered value. Adding `"strict": true` to `target_metric`
+refuses a result outside `value ± tolerance` with `InfeasibleAllocationError` (`[CLM-154]`) instead.
+
 ### Diagnostics
+
 Every error and warning the engine raises carries a `[CLM-###]` code
 (`1xx` config `ValueError`, `15x` `InfeasibleAllocationError`, `2xx` `MissingConfigKey` (a `KeyError` subclass), and `3xx` warnings),
 defined in `clm_errors.py`. The full catalog is available in the CLMSynth
@@ -135,6 +185,7 @@ CLMSynth is fully functional from a config file; the wizard helps to *create* on
    your own file). The example payload labels `fcps/hepta` [[4]](#references) from `clustbench`: 212 points
    in 3-D, 7 clusters, one rule per cluster. The `clm_label` block is checked with the
    engine's own checks before it is written; validation requiring the dataset is performed during the run.
+
    ```bash
    clmsynth-config docs/examples/hepta_payload.yaml   # writes test_data_config.yaml
    clmsynth-config my_payload.yaml    # or your own payload (and optionally an output path)
@@ -142,6 +193,7 @@ CLMSynth is fully functional from a config file; the wizard helps to *create* on
    ```
 
 2. Run the pipeline:
+
    ```bash
    clmsynth                   # reads test_data_config.yaml
    clmsynth my_config.yaml    # or an explicit config path
@@ -153,14 +205,17 @@ CLMSynth is fully functional from a config file; the wizard helps to *create* on
    clmsynth my_config.yaml --cache         # keep its datasets for the next run (a batch does)
    clmsynth my_config.yaml --allow-network-paths   # Windows: output or input on a \\server\share
    ```
+
    `python -m clmsynth` runs the same command. A tool that can only run a script *file*, not
    `-m`, cannot use the installed `__main__.py`;
    give it a two-line wrapper instead:
+
    ```python
    # run_clmsynth.py
    from clmsynth.__main__ import main
    main()
    ```
+
    Then run `run_clmsynth.py` with the usual `clmsynth` arguments.
    A single run draws the plots whenever matplotlib is installed; a batch draws them only with
    `--viz`, which exits 1 when matplotlib is not installed or cannot be imported. A folder adds the configs directly inside

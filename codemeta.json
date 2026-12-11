@@ -66,11 +66,11 @@
     },
     "copyrightYear": 2026,
     "dateCreated": "2026-07-15",
-    "dateModified": "2026-12-06",
+    "dateModified": "2026-12-11",
     "datePublished": "2026-07-31",
-    "description": "A synthetic dataset generator that decouples cluster formation from class labels to evaluate cluster-label matching algorithms and measures.",
+    "description": "Generate synthetic clustering datasets with controllable class–cluster agreement, target Adjusted Rand Index (ARI) and MCC, unequal class and cluster counts, for semi-supervised learning benchmarks.",
     "developmentStatus": "https://www.repostatus.org/#active",
-    "downloadUrl": "https://github.com/A-Gharibian/CLMSynth/archive/refs/tags/v0.8.0rc1.tar.gz",
+    "downloadUrl": "https://github.com/A-Gharibian/CLMSynth/archive/refs/tags/v0.8.0rc2.tar.gz",
     "funder": {
         "type": "Organization",
         "name": "VSB - Technical University of Ostrava"
@@ -80,11 +80,16 @@
     "isAccessibleForFree": true,
     "issueTracker": "https://github.com/A-Gharibian/CLMSynth/issues",
     "keywords": [
-        "cluster-labels",
-        "synthetic benchmark",
-        "synthetic data",
-        "cluster-label matching",
-        "dataset generator"
+        "synthetic-data",
+        "dataset-generator",
+        "semi-supervised-learning",
+        "ARI",
+        "MCC",
+        "cluster-label-matching",
+        "partition-agreement",
+        "label-generation",
+        "benchmark-generator",
+        "multiclass-clustering"
     ],
     "license": "https://spdx.org/licenses/MIT",
     "maintainer": {
@@ -141,7 +146,6 @@
     },
     "releaseNotes": "Full Changelog: https://github.com/A-Gharibian/CLMSynth/blob/main/CHANGELOG.md",
     "runtimePlatform": [
-        "Python 3.12",
         "Python 3.13",
         "Python 3.14",
         "Python 3.15"
@@ -252,6 +256,6 @@
             "description": "Optional. Needed only for data_source 'mdcgen'. It is GPL-3.0, so CLMSynth never ships it: users install it themselves from its repository."
         }
     ],
-    "softwareVersion": "0.8.0rc1",
-    "version": "0.8.0rc1"
+    "softwareVersion": "0.8.0rc2",
+    "version": "0.8.0rc2"
 }

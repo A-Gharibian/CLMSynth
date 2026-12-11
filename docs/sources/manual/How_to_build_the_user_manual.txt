@@ -1,0 +1,8 @@
+1. Use a working LaTeX installation or an online LaTeX editor.
+2. Compile CLMSynth_configuration_troubleshooting.tex to create its PDF.
+3. Keep the new PDF and the bundled decision-map PDF beside CLMSynth_manual.tex.
+   The line below is to include the new PDF (which is already part of the manual as published).
+   \includepdf[pages=-]{CLMSynth_configuration_troubleshooting.pdf}
+   Include the decision map with a second \includepdf[pages=-]{...}
+   line and check that its version matches the bundled version and the manual's version.
+4. Then compile CLMSynth_manual.tex.

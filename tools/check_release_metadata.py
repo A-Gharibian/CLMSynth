@@ -1,5 +1,6 @@
 #!/usr/bin/env python
-"""Every declaration of the version and the release date has to agree."""
+"""Every file has a declreation of the current version and date,
+this script checks if the release date and version agree overall."""
 
 from __future__ import annotations
 
@@ -13,17 +14,14 @@ from typing import Any
 
 import yaml
 
-# The repository root is the nearest folder above this script holding
-# pyproject.toml, so the script keeps working wherever it is moved.
 REPO = next(p for p in pathlib.Path(__file__).resolve().parents
             if (p / "pyproject.toml").is_file())
 
 # PyPI name -> conda-forge name, where they differ.
 CONDA_NAMES = {"matplotlib": "matplotlib-base"}
-# A conda recipe disagreement is a warning up to this version and an error after it.
-CONDA_WARN_THROUGH = (0, 7, 9)
 # Shown in place of a value a file does not declare.
 ABSENT = "(absent)"
+
 
 def _capture(pattern: str, text: str, flags: int = 0) -> str:
     """First capture group of ``pattern`` in ``text``, or ``ABSENT`` when missing."""
@@ -32,16 +30,12 @@ def _capture(pattern: str, text: str, flags: int = 0) -> str:
 
 
 def read_yaml(text: str) -> Any:
-    """A YAML file with every scalar as text, as written: a date or a version
-    stays the string the file holds."""
-    # BaseLoader builds only text, lists and mappings: no object can be constructed.
+    """A YAML file with every scalar as written text."""
     return yaml.load(text, Loader=yaml.BaseLoader)  # nosec B506
 
 
 def read_recipe(text: str) -> dict[str, list[str]]:
-    """The values of a conda recipe by dotted key path (`about.summary`). A list
-    item is filed under its list's path, and a mapping inside a list adds its keys
-    to that path (`tests.python.imports`)."""
+    """The values of a conda recipe by dotted key path (`about.summary`)."""
     found: dict[str, list[str]] = {}
 
     def walk(node: Any, path: str) -> None:
@@ -70,14 +64,12 @@ def _requirements(specs: list[str]) -> dict[str, str]:
 
 
 def _base_release(ver: str) -> str:
-    """Leading numeric X.Y.Z portion of a version string."""
-    m = re.match(r"\d+(?:\.\d+)+", ver)
-    return m.group(0) if m else ver
+    m = re.match(r"\d+(?:[.]\d+)+", ver)
+    return m.group() if m else ver
 
 
 def recipe_faults(text: str) -> tuple[str, list[str]]:
-    """The version a conda recipe pins, and where the recipe disagrees with
-    pyproject.toml or the package."""
+    """The version pinned by conda recipe."""
     pyproject = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
     project = pyproject["project"]
     version = project["version"]
@@ -89,7 +81,7 @@ def recipe_faults(text: str) -> tuple[str, list[str]]:
         return ", ".join(recipe.get(key, [])) or ABSENT
 
     # The final sdist for a staged recipe does not exist during alpha, beta or RC.
-    prerelease = re.fullmatch(r"(\d+(?:\.\d+)+)[._-]?(?:alpha|beta|a|b|rc)(?:[._-]?\d+)?",
+    prerelease = re.fullmatch(r"(\d+(?:[.]\d+)+)[._-]?(?:alpha|beta|a|b|rc)(?:[._-]?\d+)?",
                               version, re.IGNORECASE)
     staged_final = prerelease is not None and pinned == prerelease[1]
     if pinned != version and not staged_final:
@@ -119,9 +111,9 @@ def recipe_faults(text: str) -> tuple[str, list[str]]:
         faults.append("about.description is missing")
 
     for key, specs, what in (
-        ("requirements.host", pyproject.get("build-system", {}).get("requires", []),
-         "a build requirement"),
-        ("requirements.run", project.get("dependencies", []), "a dependency"),
+            ("requirements.host", pyproject.get("build-system", {}).get("requires", []),
+             "a build requirement"),
+            ("requirements.run", project.get("dependencies", []), "a dependency"),
     ):
         want_reqs = _requirements(specs)
         have_reqs = _requirements(recipe.get(key, []))
@@ -159,9 +151,7 @@ def collect() -> tuple[Any, ...]:
 
     init = (REPO / "src/clmsynth/__init__.py").read_text(encoding="utf-8")
     found["__init__.py"] = _capture(r'__version__\s*=\s*"([^"]+)"', init)
-
-    # Read as fields, not grepped: a quoted value ('2026-09-17') or a DOI under
-    # `identifiers` is the same fact as its plain or top-level form.
+    # Read as fields, not grepped
     cff = read_yaml((REPO / "CITATION.cff").read_text(encoding="utf-8"))
     found["CITATION.cff"] = cff.get("version", ABSENT)
 
@@ -172,7 +162,7 @@ def collect() -> tuple[Any, ...]:
     if not isinstance(download_url, str):
         found["codemeta.json downloadUrl"] = "(unparsable)"
     elif download_url or not beta_snapshot:
-        tag = re.search(r"/v([^/]+)\.tar\.gz$", download_url)
+        tag = re.search(r"/v([^/]+)[.]tar[.]gz$", download_url)
         found["codemeta.json downloadUrl"] = tag.group(1) if tag else "(unparsable)"
 
     # codemeta.softwareRequirements restates pyproject (two-way).
@@ -200,7 +190,7 @@ def collect() -> tuple[Any, ...]:
     pyproject_deps: dict[str, str] = {}
     for spec in project.get("dependencies", []):
         name = re.split(r"[<>=!~\[]", spec, maxsplit=1)[0].strip()
-        pyproject_deps[name] = spec[len(name) :].strip()
+        pyproject_deps[name] = spec[len(name):].strip()
     for name, want in pyproject_deps.items():
         if name not in declared:
             dep_faults.append(f"{name} is a dependency but codemeta does not declare it")
@@ -210,6 +200,52 @@ def collect() -> tuple[Any, ...]:
         dep_faults.append(
             f"{name} is in codemeta softwareRequirements but not in pyproject dependencies"
         )
+
+    # Fields codemeta.json restates from pyproject: pyproject is the reference.
+    urls = project.get("urls", {})
+    restated: dict[str, Any] = {
+        "description": project.get("description"),
+        "keywords": project.get("keywords"),
+        "codeRepository": urls.get("Repository"),
+        "issueTracker": urls.get("Issues"),
+        "softwareHelp": urls.get("Documentation"),
+    }
+    licence = project.get("license")
+    if isinstance(licence, str) and licence:
+        restated["license"] = f"https://spdx.org/licenses/{licence}"
+    pythons = [c.removeprefix("Programming Language :: ").replace(" :: ", " ")
+               for c in project.get("classifiers", [])
+               if re.fullmatch(r"Programming Language :: Python :: \d+[.]\d+", c)]
+    if pythons:
+        restated["runtimePlatform"] = pythons
+    for key, want in restated.items():
+        if want is not None and codemeta.get(key) != want:
+            dep_faults.append(
+                f"codemeta {key}: pyproject says {want!r}, codemeta says "
+                f"{codemeta.get(key, ABSENT)!r}"
+            )
+
+    # The extras a user installs for plots and config files are codemeta's suggestions.
+    suggested: dict[str, str] = {}
+    for entry in codemeta.get("softwareSuggestions", []):
+        if isinstance(entry, dict) and isinstance(entry.get("name"), str) and entry["name"]:
+            name = entry["name"]
+            if name in suggested:
+                dep_faults.append(f"codemeta softwareSuggestions declares {name!r} more than once")
+            suggested[name] = str(entry.get("version", ""))
+    extras = project.get("optional-dependencies", {})
+    for extra in ("yaml", "viz"):
+        for spec in extras.get(extra, []):
+            name = re.split(r"[<>=!~\[]", spec, maxsplit=1)[0].strip()
+            want = spec[len(name):].strip()
+            if name not in suggested:
+                dep_faults.append(
+                    f"{name} is in the {extra!r} extra but codemeta does not suggest it"
+                )
+            elif suggested[name] != want:
+                dep_faults.append(
+                    f"{name}: pyproject says {want!r}, codemeta suggests {suggested[name]!r}"
+                )
 
     # The GitHub-only beta snapshot keeps the manuals at their last published version;
     # inside each manual, \title / \author must still match its banner's base release.
@@ -227,7 +263,7 @@ def collect() -> tuple[Any, ...]:
         want_doc_ver = _base_release(banner_ver if beta_snapshot else version)
         uncommented = "\n".join(line.split("%", 1)[0] for line in preamble.splitlines())
         for cmd, doc_ver in re.findall(
-            r"\\(title|author)\{[^\n]*?\bCLMSynth\s+v([^\s}]+)", uncommented
+                r"\\(title|author)\{[^\n]*?\bCLMSynth\s+v([^\s}]+)", uncommented
         ):
             if doc_ver != want_doc_ver:
                 tex_faults.append(
@@ -235,7 +271,7 @@ def collect() -> tuple[Any, ...]:
                 )
 
     changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
-    dated = re.search(rf"^##\s*\[{re.escape(version)}\]\s*[-—]\s*(\S+)", changelog, re.M)
+    dated = re.search(rf"^##\s*\[{re.escape(version)}]\s*[-—]\s*(\S+)", changelog, re.M)
 
     dates = None
     if dated:
@@ -295,12 +331,8 @@ def main() -> int:
         for fault in dep_faults:
             print(f"  {fault}")
 
-    release = tuple(int(n) for n in re.findall(r"\d+", version)[:3])
-    conda_wrong = bool(conda_faults) and release > CONDA_WARN_THROUGH
     if conda_faults:
-        through = ".".join(map(str, CONDA_WARN_THROUGH))
-        print("\nconda recipe disagreements"
-              + ("" if conda_wrong else f" (warnings through {through})"))
+        print("\nconda recipe disagreements")
         for fault in conda_faults:
             print(f"  {fault}")
 
@@ -314,7 +346,7 @@ def main() -> int:
             print(f"\ntag {args.tag} does not match the declared version {version}")
 
     return 1 if (disagree or release_date is None or stale or tag_wrong or dep_faults
-                 or conda_wrong) else 0
+                 or conda_faults) else 0
 
 
 if __name__ == "__main__":

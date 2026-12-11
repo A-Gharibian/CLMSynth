@@ -1,0 +1,4 @@
+sphinx>=9.2
+myst-parser>=5.2
+pydata-sphinx-theme>=0.24
+sphinxcontrib-mermaid

@@ -11,7 +11,7 @@ import logging
 import os
 import re
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +21,9 @@ from .._utils.config_files import UnusableDocument, is_json, parse_yaml
 from .._utils.write_files import write_text_atomic
 from ..clm_errors import MissingConfigKey
 from ..config_tree import default as setting_default
+from ..config_validation import _given
 from ..dataset_sources import SOURCES
+from ..resolved_config import plain
 from .config_template import PERFECT_SIZING, SIZING_TEMPLATE, YAML_TEMPLATE
 from .questions import SCHEMA
 
@@ -64,16 +66,24 @@ class RefusedSettings(ValueError):
     outside clm_label of the wrong kind or out of its bounds."""
 
 
-def format_yaml_snippet(data: dict[str, Any] | list[Any], indent_level: int = 6) -> str:
-    """Converts a dict/list into a formatted YAML string for injection.
+def format_yaml_snippet(data: Any, indent_level: int = 6) -> str:
+    """Converts a mapping/sequence into a formatted YAML string for injection.
     indent_level=6 matches single_match/assignment_matrix sitting two
     levels deep (label_generation -> clm_label -> field)."""
     import yaml
 
-    if not data:
-        return " " * indent_level + ("[]" if isinstance(data, list) else "{}")
-    snippet = yaml.dump(data, default_flow_style=False, sort_keys=False).strip()
-    return "\n".join(" " * indent_level + line for line in snippet.split("\n"))
+    pad = " " * indent_level
+    if isinstance(data, Mapping):
+        if not data:
+            return pad + "{}"
+        snippet = yaml.safe_dump(plain(data), default_flow_style=False, sort_keys=False).strip()
+        return "\n".join(pad + line for line in snippet.split("\n"))
+    if isinstance(data, Sequence) and not isinstance(data, (str, bytes, bytearray)):
+        if not data:
+            return pad + "[]"
+        snippet = yaml.safe_dump(plain(data), default_flow_style=False, sort_keys=False).strip()
+        return "\n".join(pad + line for line in snippet.split("\n"))
+    return pad + _yaml_scalar(data)
 
 
 def format_list_or_all(value: str | Iterable[object]) -> str:
@@ -104,7 +114,7 @@ def _yaml_scalar(value) -> str:
         return quoted
     if isinstance(value, (list, tuple)):
         return f"[{', '.join(_yaml_scalar(v) for v in value)}]"
-    if isinstance(value, dict):
+    if isinstance(value, Mapping):
         return f"{{{', '.join(f'{_yaml_key(k)}: {_yaml_scalar(v)}' for k, v in value.items())}}}"
     text = str(value)
     if isinstance(value, float) and "e" in text and "." not in text:
@@ -184,30 +194,37 @@ def generate_base_config(upstream_data: dict[str, Any],
     if mode == "perfect":
         sizing = PERFECT_SIZING
     else:
-        skew_params = pick("skew_params", {})
+        skew_params = upstream_data.get("skew_params")
+        if isinstance(skew_params, Mapping):
+            skew_lines = (
+                ["    skew_params:"]
+                + [f"      {_yaml_key(k)}: {_yaml_scalar(v)}" for k, v in skew_params.items()]
+                if skew_params else []
+            )
+        elif skew_params is not None:
+            skew_lines = [f"    skew_params: {_yaml_scalar(skew_params)}"]
+        else:
+            skew_lines = []
         sizing = SIZING_TEMPLATE.format(
             proportions=_yaml_list(pick("proportions", [])),
             balance=_yaml_scalar(pick("balance", setting_default("clm_label.balance"))),
             skew_rule=_yaml_scalar(pick("skew_rule", SCHEMA["clm_label.skew_rule"].default)),
-            skew_params=_optional_block(
-                ["    skew_params:"]
-                + [f"      {_yaml_key(k)}: {_yaml_scalar(v)}" for k, v in skew_params.items()]
-                if skew_params else []),
+            skew_params=_optional_block(skew_lines),
         )
 
     # --- optional clm_label blocks ------------------------------------------
 
-    target_metric = pick("target_metric", {})
-    competing_noise = pick("competing_noise", [])
+    target_metric = upstream_data.get("target_metric")
+    competing_noise = upstream_data.get("competing_noise")
 
-    concentrated = pick("concentrated_labels", [])
+    concentrated = upstream_data.get("concentrated_labels")
     concentrated_block = _optional_block(
         [(f"    concentrated_labels: {_yaml_list(concentrated)}"
-          "  # spillover_rule 'concentrated' only")] if concentrated else []
+          "  # spillover_rule 'concentrated' only")] if concentrated is not None else []
     )
 
     competing_lines: list[str] = []
-    if competing_noise:
+    if isinstance(competing_noise, (list, tuple)) and competing_noise:
         competing_lines = [
             "",
             "    # STRUCTURED COMPETING NOISE (single/custom only). Converts a share of ONE",
@@ -217,10 +234,12 @@ def generate_base_config(upstream_data: dict[str, Any],
         ]
         for entry in competing_noise:
             competing_lines.append(f"      - {_yaml_scalar(entry)}")
+    elif _given(competing_noise):
+        competing_lines = [f"    competing_noise: {_yaml_scalar(competing_noise)}"]
     competing_block = _optional_block(competing_lines)
 
     target_lines: list[str] = []
-    if target_metric:
+    if isinstance(target_metric, Mapping) and any(v is not None for v in target_metric.values()):
         target_lines = [
             "",
             "    # TARGET METRIC (single/custom only): solves the recall level.",
@@ -233,6 +252,8 @@ def generate_base_config(upstream_data: dict[str, Any],
         for key, value in target_metric.items():
             if value is not None:
                 target_lines.append(f"      {_yaml_key(key)}: {_yaml_scalar(value)}")
+    elif target_metric is not None and not isinstance(target_metric, Mapping):
+        target_lines = [f"    target_metric: {_yaml_scalar(target_metric)}"]
     target_block = _optional_block(target_lines)
 
     steepness = pick("centroid_steepness", None)
@@ -244,8 +265,8 @@ def generate_base_config(upstream_data: dict[str, Any],
     )
 
     follow_lines: list[str] = []
-    feature_dependence = pick("feature_dependence", [])
-    if feature_dependence:
+    feature_dependence = upstream_data.get("feature_dependence")
+    if isinstance(feature_dependence, (list, tuple)) and feature_dependence:
         follow_lines = [
             "",
             "    # 6. LABELS THAT FOLLOW A FEATURE (single/custom only). Each entry places the",
@@ -256,17 +277,19 @@ def generate_base_config(upstream_data: dict[str, Any],
         ]
         for entry in feature_dependence:
             follow_lines.append(f"      - {_yaml_scalar(entry)}")
+    elif _given(feature_dependence):
+        follow_lines = [f"    feature_dependence: {_yaml_scalar(feature_dependence)}"]
     follow_block = _optional_block(follow_lines)
 
     single_match_yaml = format_yaml_snippet(pick("single_match", {}))
     assignment_matrix_yaml = format_yaml_snippet(pick("assignment_matrix", []))
 
     if data_source == "byoc":
-        tags = pick("tag_columns", [])
-        if isinstance(tags, str):
-            tags = [tags]
-        tag_line = (f"\n  tag_columns: "
-                    f"[{', '.join(_yaml_scalar(t) for t in tags)}]") if tags else ""
+        tags = upstream_data.get("tag_columns")
+        tag_line = (
+            f"\n  tag_columns: {_yaml_list([tags] if isinstance(tags, str) else tags)}"
+            if _given(tags) else ""
+        )
         byoc_extra = (
             f"\n  input_dir: {_yaml_scalar(pick('input_dir', 'INPUT'))}"
             f"\n  cluster_column: {_yaml_scalar(pick('cluster_column', 'cluster'))}"

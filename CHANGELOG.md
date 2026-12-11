@@ -5,6 +5,26 @@ label generator behavior are additionally explained in the user manual.
 
 ---
 
+## [0.8.0rc2] — 2026-12-11 (TestPyPI)
+
+### Added
+
+- Sphinx documentation under `docs/site/`.
+
+### Changed
+
+- `requires-python` is now `>=3.13` (Python 3.13–3.15 under SPEC 0).
+    - Python 3.12 will be supported while compatible with the rest of the libraries.
+
+### Fixed
+
+- `matching_mode: 'random'` validates `centroid_dependence` and `feature_dependence`
+  block shapes (`[CLM-141]`) before skipping spatial placement.
+- `clmsynth-config` renders falsy non-null payload settings instead of dropping them, so
+  validation reports their `[CLM-###]` diagnostic.
+- `--keep-failed` preserves rejected `clm_label` blocks and early-rejected raw configs in
+  `info/` so replaying a saved failed configuration reproduces the original diagnostic.
+
 ## [0.8.0rc1] — 2026-12-06 (TestPyPI)
 
 ### Changed

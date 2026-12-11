@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "clmsynth"
-version = "0.8.0rc1"
+version = "0.8.0rc2"
 description = "Generate synthetic clustering datasets with controllable class–cluster agreement, target Adjusted Rand Index (ARI) and MCC, unequal class and cluster counts, for semi-supervised learning benchmarks."
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.13"
 license = "MIT"
 license-files = ["LICENSE.txt"]
 # Authorship (the method and the accompanying article) is shared; the program
@@ -27,7 +27,6 @@ keywords = [
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
-    "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Programming Language :: Python :: 3.15",
@@ -78,14 +77,23 @@ clmsynth = ["py.typed"]
 [tool.pytest.ini_options]
 minversion = "9.0"
 testpaths = ["tests"]
+norecursedirs = [
+    "*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}", "miniforge",
+]
 # Fail on an unregistered mark rather than silently treating it as a no-op.
 addopts = "-ra --strict-markers --strict-config"
 log_level = "INFO"
 xfail_strict = true
 filterwarnings = ["error"]
 
+[tool.coverage.run]
+# Measure only the installed package, never the test files themselves.
+source = ["clmsynth"]
+branch = true
+
 [tool.ruff]
 line-length = 100
+extend-exclude = ["miniforge"]
 
 [tool.ruff.lint]
 
@@ -93,7 +101,7 @@ select = [
     "E4", "E7", "E9",  # pycodestyle: the error subset, not style policing
     "F",               # pyflakes
     "I",               # import order
-    "UP",              # pyupgrade: this project supports 3.12+
+    "UP",              # pyupgrade: this project supports 3.13+
     "B",               # bugbear: real bug patterns
     "C4",              # comprehension clarity
     "DTZ",             # naive datetime use
@@ -137,6 +145,7 @@ banned-module-level-imports = ["matplotlib", "clmsynth._extras", "yaml"]
 "tools/**" = ["TID253"]
 
 [tool.mypy]
+exclude = ["^miniforge/"]
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 ignore_missing_imports = true
 files = ["src/clmsynth", "tools", "tests"]
@@ -168,10 +177,11 @@ strict_equality = true
 #         tools/CLM_catalog_gen.py, outside this scan, does the same with the
 #         case files it writes.
 skips = ["B101", "B404", "B603"]
+exclude_dirs = ["miniforge"]
 
 [tool.codespell]
 # Data files and the troubleshooting catalog's recorded logs are not prose.
-skip = "*.csv,*.log"
+skip = "*.csv,*.log,miniforge"
 # The manual's \cna table macro and a numpy dtype-kind string, not words.
 ignore-regex = '\\cna|"fO"'
 

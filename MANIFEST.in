@@ -7,8 +7,9 @@ include LICENSE.txt
 include SECURITY.md
 include environment.yml
 
-# User manual and the coded-diagnostics reference catalogue.
-# The .csv is for docs/troubleshooting_catalog/_data
+# User manual (article path docs/manual/ in full, plus LaTeX sources) and the
+# coded-diagnostics reference catalogue. The .csv is for docs/troubleshooting_catalog/_data
+graft docs/manual
 recursive-include docs *.tex
 recursive-include docs *.yaml
 recursive-include docs *.log
@@ -16,10 +17,10 @@ recursive-include docs *.csv
 recursive-include docs *.pdf
 
 # Engine design notes.
-include docs/engine_internals.md
+include docs/site/engine_internals.md
 
 # What the test modules check.
-include docs/TESTING.md
+include docs/site/TESTING.md
 
 # Package source
 recursive-include src/clmsynth *.py
@@ -31,10 +32,15 @@ global-exclude *.py[cod]
 global-exclude .DS_Store
 prune src/clmsynth.egg-info
 prune docs/examples
+prune docs/site/_build
+prune docs/site/api
 prune .venv
+prune miniforge
 prune .idea
 prune Inspection
 prune tests
+prune tools
+prune recipe
 prune ignore
 prune build
 prune dist

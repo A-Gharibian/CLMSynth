@@ -590,7 +590,8 @@ def test_random_jumps_over_a_malformed_block_with_a_warning(caplog):
     """Under `random` the block is not checked: it warns that it is ignored and
     refuses nothing."""
     caplog.set_level(logging.WARNING)
-    clm = {"num_classes": 2, "matching_mode": "random", "feature_dependence": "not a list"}
+    clm = {"num_classes": 2, "matching_mode": "random",
+           "feature_dependence": [{"favors": "middle"}]}
     label_frame(blobs(), clm)
     hits = warned(caplog, "feature_dependence")
     assert hits and all(getattr(r, "clm_code", None) == 311 for r in hits)

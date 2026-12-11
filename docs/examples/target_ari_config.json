@@ -1,0 +1,33 @@
+{
+  "global_settings": {
+    "data_source": "fabricated_data",
+    "output_dir": "OUTPUT"
+  },
+  "fabricated_data_suite": {
+    "batteries": ["fabricated"],
+    "datasets": ["baseline_4class"],
+    "seed": 42
+  },
+  "label_generation": {
+    "n_labels": 1,
+    "source_labeling": "labels0",
+    "seed": 42,
+    "clm_label": {
+      "num_classes": 3,
+      "balance": "balanced",
+      "matching_mode": "custom",
+      "assignment_matrix": [
+        {"label": 0, "clusters": [0, 1]},
+        {"label": 1, "clusters": [2]},
+        {"label": 2, "clusters": [3]}
+      ],
+      "split_rule": "proportional_to_size",
+      "spillover_rule": "proportional_to_marginal",
+      "target_metric": {
+        "type": "ari",
+        "value": 0.5,
+        "tolerance": 0.01
+      }
+    }
+  }
+}

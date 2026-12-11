@@ -259,15 +259,14 @@ def _placement(cfg: dict[str, Any]) -> str | None:
     any competing_noise entry whose favors is 'core'/'boundary' (the default is
     'boundary'), or a feature_dependence entry; under 'random' none, as random
     places nothing ([CLM-311], [CLM-115]). The blocks are first read here, so their
-    shape ([CLM-141]) is checked here too, centroid_dependence's and
-    feature_dependence's in every mode but 'random'.
+    shape ([CLM-141]) is checked here too.
     """
     random_mode = cfg["matching_mode"] == "random"
-    cd = None if random_mode else cfg.get("centroid_dependence")
+    cd = cfg.get("centroid_dependence")
     if cd is None:
         cd = {}
     _check_mapping(cd, "centroid_dependence", "{enabled: true, favors: core}")
-    if "enabled" in cd and not isinstance(cd["enabled"], (bool, np.bool_)):
+    if not random_mode and "enabled" in cd and not isinstance(cd["enabled"], (bool, np.bool_)):
         raise clm_error(141, key="centroid_dependence.enabled", expected="true or false",
                         value=cd["enabled"])
     noise = cfg.get("competing_noise")
@@ -277,10 +276,12 @@ def _placement(cfg: dict[str, Any]) -> str | None:
                             "{cluster: 1, label: 2, share: 0.5}")
     spatial_noise = [] if random_mode else [
         e for e in noise if e.get("favors", default("clm_label.competing_noise.favors")) != "random"]
-    follows = None if random_mode else cfg.get("feature_dependence")
+    follows = cfg.get("feature_dependence")
     if follows is None:
         follows = []
     _check_list_of_mappings(follows, "feature_dependence", "entry", _FEATURE_ENTRY_EXAMPLE)
+    if random_mode:
+        return None
     if cd.get("enabled"):
         return "centroid_dependence.enabled"
     if spatial_noise:
@@ -865,7 +866,7 @@ def _check_random_cfg(cfg: dict[str, Any], warn: bool = True) -> None:
     if cfg.get("competing_noise"):
         raise clm_error(115)
     cd = cfg.get("centroid_dependence")
-    if warn and cd and (not isinstance(cd, Mapping) or cd.get("enabled")):
+    if warn and isinstance(cd, Mapping) and cd.get("enabled"):
         clm_warn(log, 311, block="centroid_dependence", by="its distance to a centroid")
     if warn and cfg.get("feature_dependence"):
         clm_warn(log, 311, block="feature_dependence", by="the value of a feature")

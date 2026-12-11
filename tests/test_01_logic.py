@@ -617,6 +617,30 @@ def test_random_refuses_a_false_target():
         generate_clm_labels(CLUSTERS, None, cfg, rng=1)
 
 
+@pytest.mark.parametrize("key,values", [
+    ("centroid_dependence", (False, 0, "", [], "yes")),
+    ("feature_dependence", (False, 0, "", {}, "not a list")),
+])
+def test_random_refuses_malformed_placement_block_shapes(key, values):
+    for value in values:
+        cfg = {"num_classes": 4, "matching_mode": "random", key: value}
+        with pytest.raises(ValueError, match=r"\[CLM-141\]") as preflight:
+            LabelGenerator(cfg).check()
+        with pytest.raises(ValueError, match=r"\[CLM-141\]") as direct:
+            generate_clm_labels(CLUSTERS, None, cfg, rng=1)
+        assert key in str(preflight.value) and str(preflight.value) == str(direct.value)
+
+
+def test_empty_proportions_list_matches_omitted_proportions_under_skew():
+    clusters = np.repeat([0, 1, 2], [400, 300, 300])
+    base = {"num_classes": 3, "matching_mode": "random", "balance": "unbalanced",
+            "skew_rule": "geometric"}
+    with_empty = generate_clm_labels(clusters, None, {**base, "proportions": []}, rng=7)
+    without_key = generate_clm_labels(clusters, None, base, rng=7)
+    assert with_empty.equals(without_key)
+    assert with_empty.value_counts().sort_index().tolist() == [571, 286, 143]
+
+
 @pytest.mark.parametrize("cfg", [None, [1, 2], "x", 5], ids=["none", "list", "string", "int"])
 def test_a_clm_label_that_is_not_a_mapping_is_refused(cfg):
     """None or a number crashed uncoded; a list or a string was reported as a
@@ -1015,7 +1039,7 @@ def test_random_never_reads_centroid_dependence(caplog):
     cfg = {"num_classes": 4, "matching_mode": "random", "balance": "balanced"}
     expected = generate_clm_labels(CLUSTERS, None, cfg, rng=1)
     for cd, warns in (({"enabled": True}, True), ({"enabled": "no", "favors": "x"}, True),
-                      ("yes", True), ({"enabled": False, "favors": "x"}, False)):
+                      ({"enabled": False, "favors": "x"}, False)):
         caplog.clear()
         with caplog.at_level(logging.WARNING, logger="clmsynth"):
             out = generate_clm_labels(CLUSTERS, None, {**cfg, "centroid_dependence": cd},

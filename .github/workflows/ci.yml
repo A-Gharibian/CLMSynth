@@ -28,7 +28,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        python-version: ["3.12", "3.13", "3.14", "3.15"]
+        python-version: ["3.13", "3.14", "3.15"]
         # Windows-only paths: file-lock retries, process termination, path rules.
         include:
           - os: windows-latest
@@ -58,7 +58,7 @@ jobs:
   # always installs the newest, so it never tests the floors.
   # --------------------------------------------------------------------------
   floors:
-    name: Tests (dependency floors, Python 3.12)
+    name: Tests (dependency floors, Python 3.13)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -68,10 +68,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Python 3.12
+      - name: Set up Python 3.13
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.13"
           cache: pip
 
       # Every `name>=X` in dependencies and the yaml and test extras becomes
@@ -184,13 +184,19 @@ jobs:
               "SECURITY.md",
               "pyproject.toml",
               "src/clmsynth/__init__.py",
-              "docs/engine_internals.md",
-              "docs/TESTING.md",
+              "docs/site/engine_internals.md",
+              "docs/site/TESTING.md",
               "docs/sources/manual/CLMSynth_manual.tex",
               "docs/troubleshooting_catalog/_data/127_65_clusters.csv",
               "docs/troubleshooting_catalog/_data/133_missing_cluster_ids.csv",
+              *(p.as_posix() for p in sorted(pathlib.Path("docs/manual").rglob("*")) if p.is_file()),
           ]
           missing = [p for p in required if p not in stripped]
+
+          # Repository-only directories must never leak into the sdist (which feeds
+          # conda-forge / TestPyPI conda builds).
+          forbidden_prefixes = ("tests/", "tools/", "recipe/", "ignore/", "miniforge/")
+          leaked = sorted(p for p in stripped if p.startswith(forbidden_prefixes))
 
           # The catalog is a user-facing reproduction set: every documented code
           # ships with the config that triggers it and the log it produced.
@@ -202,9 +208,26 @@ jobs:
           print(f"{sdist.name}: {len(stripped)} entries, {yamls} catalog configs, {logs} logs")
           if missing:
               print("MISSING from the sdist:", *missing, sep="\n  ")
+          if leaked:
+              print("FORBIDDEN in the sdist:", *leaked, sep="\n  ")
           if yamls != logs:
               print(f"catalog is lopsided: {yamls} .yaml against {logs} .log")
-          sys.exit(1 if missing or yamls != logs else 0)
+          sys.exit(1 if missing or leaked or yamls != logs else 0)
+          PY
+
+      - name: The wheel carries only clmsynth (no tests or tools)
+        run: |
+          python - <<'PY'
+          import pathlib, sys, zipfile
+
+          whl = next(pathlib.Path("dist").glob("*.whl"))
+          names = zipfile.ZipFile(whl).namelist()
+          top = {n.split("/", 1)[0] for n in names}
+          bad = sorted(t for t in top if t != "clmsynth" and not t.endswith(".dist-info"))
+          if bad:
+              print("Unexpected top-level entries in wheel:", *bad, sep="\n  ")
+              sys.exit(1)
+          print(f"{whl.name}: top-level entries {sorted(top)}")
           PY
 
       # Nothing else proves the wheel is usable

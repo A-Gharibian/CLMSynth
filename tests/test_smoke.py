@@ -1,7 +1,7 @@
 """Smoke test.
 
-Runs on every supported interpreter (3.12-3.15); nothing here uses syntax or
-stdlib newer than 3.12.
+Runs on every supported interpreter (3.13-3.15); nothing here uses syntax or
+stdlib newer than 3.13.
 
     python -m pytest tests/test_smoke.py -v
 """
