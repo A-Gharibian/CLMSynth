@@ -583,7 +583,7 @@ def _spillover_draws(cfg: dict[str, Any], m_counts: np.ndarray, used_per_label: 
                       n_spillover: int, rng: np.random.Generator) -> list[int]:
     rule_name = _spillover_rule(cfg)
     # Read M from the CONFIG, not from len(m_counts).
-    M = cfg["num_classes"]
+    M: int = cfg["num_classes"]
 
     if rule_name == "proportional_to_marginal":
         draws = np.repeat(np.arange(M), m_counts - used_per_label)

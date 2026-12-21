@@ -145,8 +145,8 @@ def clustering_mcc(labels_true: ArrayLike, labels_pred: ArrayLike) -> float:
     in ``y_pred`` refer to the same category. That holds in classification
     but not in clustering, where cluster IDs are arbitrary and the number of
     clusters can differ between the ground truth and a candidate partition.
-    This wrapper adds the missing step: matching predicted clusters to true
-    clusters to maximize R_K.
+    This wrapper adds the missing step: a one-to-one matching of predicted
+    clusters to true clusters that maximizes R_K.
 
     Parameters
     ----------
@@ -155,23 +155,28 @@ def clustering_mcc(labels_true: ArrayLike, labels_pred: ArrayLike) -> float:
         number of distinct values; ids need not be contiguous or integer.
     labels_pred : array-like of int, shape (n_samples,)
         Partition to score. Its number of distinct values may differ from
-        ``labels_true``; surplus predicted clusters are given fresh codes so they
+        ``labels_true``; when ``n_pred > n_true``, the ``n_pred - n_true``
+        unmatched surplus predicted clusters are given fresh codes so they
         cannot spuriously agree with any true cluster.
 
     Returns
     -------
     float
-        In ``[0, 1]``. The value is the maximum of R_K over cluster-label
-        matchings. A single matching can score below 0, but the scores of all
-        matchings average exactly 0, so their maximum never does. ``1.0`` is a
-        perfect correspondence under some relabeling.
+        In ``[0, 1]``. The value is the maximum of R_K over maximal one-to-one
+        cluster-label matchings of size ``min(n_true, n_pred)`` (bijections when
+        ``n_true == n_pred``). A single matching can score below 0, but the
+        scores of all such matchings average exactly 0, so their maximum never
+        does. ``1.0`` is a perfect correspondence under some relabeling.
 
     Notes
     -----
     The matching maximises R_K rather than accuracy: the assignment runs on
     ``n * C - outer(t, p)`` for contingency matrix ``C`` with row sums ``t`` and
     column sums ``p``. Reading R_K off the accuracy-optimal matching instead can
-    understate agreement, even below 0.
+    understate agreement, even below 0. All ``min(n_true, n_pred)`` pairs from
+    the optimal assignment are kept (even when a forced pair on a split/merged
+    ``K, M >= 3`` partition has non-positive weight), rather than dropping pairs
+    into extra fresh categories.
     """
     labels_true, labels_pred = _label_arrays(labels_true, labels_pred)
 

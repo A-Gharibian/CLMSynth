@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "clmsynth"
 version = "0.8.0rc2"
-description = "Generate synthetic clustering datasets with controllable class–cluster agreement, target Adjusted Rand Index (ARI) and MCC, unequal class and cluster counts, for semi-supervised learning benchmarks."
+description = "Generates datasets with predefined cluster-label agreement for method and metric benchmarks."
 readme = "README.md"
 requires-python = ">=3.13"
 license = "MIT"
@@ -44,15 +44,26 @@ dependencies = [
 yaml = ["PyYAML>=6.0.1"]
 # The plots in png/. A single run draws them whenever matplotlib is installed.
 viz = ["matplotlib>=3.11.0"]
-dev = ["pandas-stubs", "scipy-stubs", "ruff", "mypy", "bandit"]
+dev = [
+    "pandas-stubs>=3.1.2.261202",
+    "scipy-stubs>=1.18.1.1",
+    "ruff>=0.17.8",
+    "mypy>=2.5.0",
+    "bandit>=1.9.4",
+]
 test = ["pytest>=9", "PyYAML>=6.0.1", "matplotlib>=3.11.0"]
 
 [dependency-groups]
 test = ["pytest>=9", "PyYAML>=6.0.1", "matplotlib>=3.11.0"]
 dev = [
     { include-group = "test" },
-    "pandas-stubs", "scipy-stubs", "ruff", "mypy", "bandit",
-    "tox>=4", "pre-commit",
+    "pandas-stubs>=3.1.2.261202",
+    "scipy-stubs>=1.18.1.1",
+    "ruff>=0.17.8",
+    "mypy>=2.5.0",
+    "bandit>=1.9.4",
+    "tox>=4.71.1",
+    "pre-commit>=4.7.0",
 ]
 
 [project.urls]
@@ -98,20 +109,20 @@ extend-exclude = ["miniforge"]
 [tool.ruff.lint]
 
 select = [
-    "E4", "E7", "E9",  # pycodestyle: the error subset, not style policing
-    "F",               # pyflakes
-    "I",               # import order
-    "UP",              # pyupgrade: this project supports 3.13+
-    "B",               # bugbear: real bug patterns
-    "C4",              # comprehension clarity
-    "DTZ",             # naive datetime use
+    "E4", "E7", "E9", # pycodestyle: the error subset, not style policing
+    "F", # pyflakes
+    "I", # import order
+    "UP", # pyupgrade: this project supports 3.13+
+    "B", # bugbear: real bug patterns
+    "C4", # comprehension clarity
+    "DTZ", # naive datetime use
     "ISC", "PIE", "RUF",
     # Pylint's error and warning subsets only. PLR is complexity metrics
     "PLE", "PLW",
-    "BLE",             # blind except
+    "BLE", # blind except
     # Architecture rules, configured in [tool.ruff.lint.flake8-tidy-imports] below.
     "TID251", "TID253",
-    "NPY002",          # legacy global np.random.*: every generator owns its seed
+    "NPY002", # legacy global np.random.*: every generator owns its seed
 ]
 ignore = [
     "BLE001",

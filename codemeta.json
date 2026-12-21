@@ -1,261 +1,261 @@
 {
-    "@context": "https://doi.org/10.5063/schema/codemeta-2.0",
-    "type": "SoftwareSourceCode",
-    "applicationCategory": "Scientific/Engineering :: Artificial Intelligence",
-    "applicationSubCategory": "Synthetic data generation for cluster-label matching",
-    "author": [
-        {
-            "id": "https://orcid.org/0000-0001-7819-0842",
-            "type": "Person",
-            "affiliation": {
-                "type": "Organization",
-                "name": "VSB - Technical University of Ostrava"
-            },
-            "email": "arootin.gharibian@vsb.cz",
-            "familyName": "Gharibian",
-            "givenName": "Arootin"
-        },
-        {
-            "type": "schema:Role",
-            "schema:author": "https://orcid.org/0000-0001-7819-0842",
-            "schema:roleName": "Developer",
-            "schema:startDate": "2026-07-01"
-        }
-    ],
-    "buildInstructions": "https://github.com/A-Gharibian/CLMSynth/blob/main/README.md#install",
-    "citation": [
-        {
-            "type": "Dataset",
-            "identifier": "10.5281/zenodo.21751080",
-            "name": "CLM Benchmark Data Synthesizer: validation data",
-            "url": "https://doi.org/10.5281/zenodo.21751080",
-            "description": "Concept DOI resolving to the latest version. Embargoed. Produced with CLMSynth for the article's validation."
-        }
-    ],
-    "codeRepository": "https://github.com/A-Gharibian/CLMSynth",
-    "contIntegration": "https://github.com/A-Gharibian/CLMSynth/actions/workflows/ci.yml",
-    "contributor": [
-        {
-            "id": "https://orcid.org/0000-0002-7219-1008",
-            "type": "Person",
-            "affiliation": {
-                "type": "Organization",
-                "name": "VSB - Technical University of Ostrava"
-            },
-            "email": "milos.kudelka@vsb.cz",
-            "familyName": "Kudelka",
-            "givenName": "Milos"
-        },
-        {
-            "type": "schema:Role",
-            "contributor": "https://orcid.org/0000-0002-7219-1008",
-            "schema:roleName": "Supervisor",
-            "schema:startDate": "2026-01-01"
-        }
-    ],
-    "copyrightHolder": {
-        "id": "https://orcid.org/0000-0001-7819-0842",
-        "type": "Person",
-        "affiliation": {
-            "type": "Organization",
-            "name": "VSB - Technical University of Ostrava"
-        },
-        "email": "arootin.gharibian@vsb.cz",
-        "familyName": "Gharibian",
-        "givenName": "Arootin"
-    },
-    "copyrightYear": 2026,
-    "dateCreated": "2026-07-15",
-    "dateModified": "2026-12-11",
-    "datePublished": "2026-07-31",
-    "description": "Generate synthetic clustering datasets with controllable class–cluster agreement, target Adjusted Rand Index (ARI) and MCC, unequal class and cluster counts, for semi-supervised learning benchmarks.",
-    "developmentStatus": "https://www.repostatus.org/#active",
-    "downloadUrl": "https://github.com/A-Gharibian/CLMSynth/archive/refs/tags/v0.8.0rc2.tar.gz",
-    "funder": {
+  "@context": "https://doi.org/10.5063/schema/codemeta-2.0",
+  "type": "SoftwareSourceCode",
+  "applicationCategory": "Scientific/Engineering :: Artificial Intelligence",
+  "applicationSubCategory": "Synthetic data generation for cluster-label matching",
+  "author": [
+    {
+      "id": "https://orcid.org/0000-0001-7819-0842",
+      "type": "Person",
+      "affiliation": {
         "type": "Organization",
         "name": "VSB - Technical University of Ostrava"
+      },
+      "email": "arootin.gharibian@vsb.cz",
+      "familyName": "Gharibian",
+      "givenName": "Arootin"
     },
-    "identifier": "10.5281/zenodo.21759538",
-    "installUrl": "https://github.com/A-Gharibian/CLMSynth",
-    "isAccessibleForFree": true,
-    "issueTracker": "https://github.com/A-Gharibian/CLMSynth/issues",
-    "keywords": [
-        "synthetic-data",
-        "dataset-generator",
-        "semi-supervised-learning",
-        "ARI",
-        "MCC",
-        "cluster-label-matching",
-        "partition-agreement",
-        "label-generation",
-        "benchmark-generator",
-        "multiclass-clustering"
-    ],
-    "license": "https://spdx.org/licenses/MIT",
-    "maintainer": {
+    {
+      "type": "schema:Role",
+      "schema:author": "https://orcid.org/0000-0001-7819-0842",
+      "schema:roleName": "Developer",
+      "schema:startDate": "2026-07-01"
+    }
+  ],
+  "buildInstructions": "https://github.com/A-Gharibian/CLMSynth/blob/main/README.md#install",
+  "citation": [
+    {
+      "type": "Dataset",
+      "identifier": "10.5281/zenodo.21751080",
+      "name": "CLM Benchmark Data Synthesizer: validation data",
+      "url": "https://doi.org/10.5281/zenodo.21751080",
+      "description": "Concept DOI resolving to the latest version. Embargoed. Produced with CLMSynth for the article's validation."
+    }
+  ],
+  "codeRepository": "https://github.com/A-Gharibian/CLMSynth",
+  "contIntegration": "https://github.com/A-Gharibian/CLMSynth/actions/workflows/ci.yml",
+  "contributor": [
+    {
+      "id": "https://orcid.org/0000-0002-7219-1008",
+      "type": "Person",
+      "affiliation": {
+        "type": "Organization",
+        "name": "VSB - Technical University of Ostrava"
+      },
+      "email": "milos.kudelka@vsb.cz",
+      "familyName": "Kudelka",
+      "givenName": "Milos"
+    },
+    {
+      "type": "schema:Role",
+      "contributor": "https://orcid.org/0000-0002-7219-1008",
+      "schema:roleName": "Supervisor",
+      "schema:startDate": "2026-01-01"
+    }
+  ],
+  "copyrightHolder": {
+    "id": "https://orcid.org/0000-0001-7819-0842",
+    "type": "Person",
+    "affiliation": {
+      "type": "Organization",
+      "name": "VSB - Technical University of Ostrava"
+    },
+    "email": "arootin.gharibian@vsb.cz",
+    "familyName": "Gharibian",
+    "givenName": "Arootin"
+  },
+  "copyrightYear": 2026,
+  "dateCreated": "2026-07-15",
+  "dateModified": "2026-12-11",
+  "datePublished": "2026-07-31",
+  "description": "Generates datasets with predefined cluster-label agreement for method and metric benchmarks.",
+  "developmentStatus": "https://www.repostatus.org/#active",
+  "downloadUrl": "https://github.com/A-Gharibian/CLMSynth/archive/refs/tags/v0.8.0rc2.tar.gz",
+  "funder": {
+    "type": "Organization",
+    "name": "VSB - Technical University of Ostrava"
+  },
+  "identifier": "10.5281/zenodo.21759538",
+  "installUrl": "https://github.com/A-Gharibian/CLMSynth",
+  "isAccessibleForFree": true,
+  "issueTracker": "https://github.com/A-Gharibian/CLMSynth/issues",
+  "keywords": [
+    "synthetic-data",
+    "dataset-generator",
+    "semi-supervised-learning",
+    "ARI",
+    "MCC",
+    "cluster-label-matching",
+    "partition-agreement",
+    "label-generation",
+    "benchmark-generator",
+    "multiclass-clustering"
+  ],
+  "license": "https://spdx.org/licenses/MIT",
+  "maintainer": {
+    "id": "https://orcid.org/0000-0001-7819-0842",
+    "type": "Person",
+    "affiliation": {
+      "type": "Organization",
+      "name": "VSB - Technical University of Ostrava"
+    },
+    "email": "arootin.gharibian@vsb.cz",
+    "familyName": "Gharibian",
+    "givenName": "Arootin"
+  },
+  "name": "CLMSynth",
+  "operatingSystem": [
+    "Windows",
+    "Linux"
+  ],
+  "programmingLanguage": "Python 3",
+  "readme": "https://github.com/A-Gharibian/CLMSynth/blob/main/README.md",
+  "referencePublication": {
+    "type": "ScholarlyArticle",
+    "identifier": "10.1016/j.softx.2026.103077",
+    "name": "A synthetic data generator for cluster and label matching evaluation",
+    "url": "https://doi.org/10.1016/j.softx.2026.103077",
+    "author": [
+      {
         "id": "https://orcid.org/0000-0001-7819-0842",
         "type": "Person",
-        "affiliation": {
-            "type": "Organization",
-            "name": "VSB - Technical University of Ostrava"
-        },
-        "email": "arootin.gharibian@vsb.cz",
         "familyName": "Gharibian",
         "givenName": "Arootin"
+      },
+      {
+        "id": "https://orcid.org/0000-0002-7219-1008",
+        "type": "Person",
+        "familyName": "Kudelka",
+        "givenName": "Milos"
+      }
+    ],
+    "datePublished": "2026",
+    "isPartOf": {
+      "type": "Periodical",
+      "name": "SoftwareX",
+      "issn": "2352-7110",
+      "volumeNumber": "36"
     },
-    "name": "CLMSynth",
-    "operatingSystem": [
-        "Windows",
-        "Linux"
+    "pagination": "103077",
+    "keywords": [
+      "Synthetic data",
+      "Cluster-label matching",
+      "Dataset generator"
     ],
-    "programmingLanguage": "Python 3",
-    "readme": "https://github.com/A-Gharibian/CLMSynth/blob/main/README.md",
-    "referencePublication": {
-        "type": "ScholarlyArticle",
-        "identifier": "10.1016/j.softx.2026.103077",
-        "name": "A synthetic data generator for cluster and label matching evaluation",
-        "url": "https://doi.org/10.1016/j.softx.2026.103077",
-        "author": [
-            {
-                "id": "https://orcid.org/0000-0001-7819-0842",
-                "type": "Person",
-                "familyName": "Gharibian",
-                "givenName": "Arootin"
-            },
-            {
-                "id": "https://orcid.org/0000-0002-7219-1008",
-                "type": "Person",
-                "familyName": "Kudelka",
-                "givenName": "Milos"
-            }
-        ],
-        "datePublished": "2026",
-        "isPartOf": {
-            "type": "Periodical",
-            "name": "SoftwareX",
-            "issn": "2352-7110",
-            "volumeNumber": "36"
-        },
-        "pagination": "103077",
-        "keywords": [
-            "Synthetic data",
-            "Cluster-label matching",
-            "Dataset generator"
-        ],
-        "description": "Published in SoftwareX, volume 36, 2026, article 103077."
+    "description": "Published in SoftwareX, volume 36, 2026, article 103077."
+  },
+  "releaseNotes": "Full Changelog: https://github.com/A-Gharibian/CLMSynth/blob/main/CHANGELOG.md",
+  "runtimePlatform": [
+    "Python 3.13",
+    "Python 3.14",
+    "Python 3.15"
+  ],
+  "sameAs": "https://doi.org/10.5281/zenodo.21759538",
+  "softwareHelp": "https://github.com/A-Gharibian/CLMSynth/tree/main/docs",
+  "softwareRequirements": [
+    {
+      "type": "SoftwareApplication",
+      "identifier": "numpy",
+      "name": "numpy",
+      "provider": {
+        "type": "Organization",
+        "name": "PyPI",
+        "url": "https://pypi.org"
+      },
+      "runtimePlatform": "Python 3",
+      "sameAs": "https://pypi.org/project/numpy/",
+      "license": "https://spdx.org/licenses/BSD-3-Clause",
+      "version": ">=2.3.0"
     },
-    "releaseNotes": "Full Changelog: https://github.com/A-Gharibian/CLMSynth/blob/main/CHANGELOG.md",
-    "runtimePlatform": [
-        "Python 3.13",
-        "Python 3.14",
-        "Python 3.15"
-    ],
-    "sameAs": "https://doi.org/10.5281/zenodo.21759538",
-    "softwareHelp": "https://github.com/A-Gharibian/CLMSynth/tree/main/docs",
-    "softwareRequirements": [
-        {
-            "type": "SoftwareApplication",
-            "identifier": "numpy",
-            "name": "numpy",
-            "provider": {
-                "type": "Organization",
-                "name": "PyPI",
-                "url": "https://pypi.org"
-            },
-            "runtimePlatform": "Python 3",
-            "sameAs": "https://pypi.org/project/numpy/",
-            "license": "https://spdx.org/licenses/BSD-3-Clause",
-            "version": ">=2.3.0"
-        },
-        {
-            "type": "SoftwareApplication",
-            "identifier": "pandas",
-            "name": "pandas",
-            "provider": {
-                "type": "Organization",
-                "name": "PyPI",
-                "url": "https://pypi.org"
-            },
-            "runtimePlatform": "Python 3",
-            "sameAs": "https://pypi.org/project/pandas/",
-            "license": "https://spdx.org/licenses/BSD-3-Clause",
-            "version": ">=2.3"
-        },
-        {
-            "type": "SoftwareApplication",
-            "identifier": "scipy",
-            "name": "scipy",
-            "provider": {
-                "type": "Organization",
-                "name": "PyPI",
-                "url": "https://pypi.org"
-            },
-            "runtimePlatform": "Python 3",
-            "sameAs": "https://pypi.org/project/scipy/",
-            "license": "https://spdx.org/licenses/BSD-3-Clause",
-            "version": ">=1.16.0"
-        },
-        {
-            "type": "SoftwareApplication",
-            "identifier": "scikit-learn",
-            "name": "scikit-learn",
-            "provider": {
-                "type": "Organization",
-                "name": "PyPI",
-                "url": "https://pypi.org"
-            },
-            "runtimePlatform": "Python 3",
-            "sameAs": "https://pypi.org/project/scikit-learn/",
-            "license": "https://spdx.org/licenses/BSD-3-Clause",
-            "version": ">=1.7.0"
-        }
-    ],
-    "softwareSuggestions": [
-        {
-            "type": "SoftwareApplication",
-            "identifier": "matplotlib",
-            "name": "matplotlib",
-            "provider": {
-                "type": "Organization",
-                "name": "PyPI",
-                "url": "https://pypi.org"
-            },
-            "runtimePlatform": "Python 3",
-            "sameAs": "https://pypi.org/project/matplotlib/",
-            "license": "https://matplotlib.org/stable/project/license.html",
-            "version": ">=3.11.0",
-            "description": "Recommended, the extra 'viz'. Draws the plots in png/; without it a run writes everything else."
-        },
-        {
-            "type": "SoftwareApplication",
-            "identifier": "PyYAML",
-            "name": "PyYAML",
-            "provider": {
-                "type": "Organization",
-                "name": "PyPI",
-                "url": "https://pypi.org"
-            },
-            "runtimePlatform": "Python 3",
-            "sameAs": "https://pypi.org/project/PyYAML/",
-            "license": "https://spdx.org/licenses/MIT",
-            "version": ">=6.0.1",
-            "description": "Optional, the extra 'yaml'. Needed only to read or write a config file that is not .json."
-        },
-        {
-            "type": "SoftwareApplication",
-            "identifier": "mdcgenpy",
-            "name": "mdcgenpy",
-            "provider": {
-                "type": "Organization",
-                "name": "GitHub",
-                "url": "https://github.com"
-            },
-            "runtimePlatform": "Python 3",
-            "sameAs": "https://github.com/CN-TU/mdcgenpy",
-            "license": "https://github.com/CN-TU/mdcgenpy/blob/master/LICENSE",
-            "description": "Optional. Needed only for data_source 'mdcgen'. It is GPL-3.0, so CLMSynth never ships it: users install it themselves from its repository."
-        }
-    ],
-    "softwareVersion": "0.8.0rc2",
-    "version": "0.8.0rc2"
+    {
+      "type": "SoftwareApplication",
+      "identifier": "pandas",
+      "name": "pandas",
+      "provider": {
+        "type": "Organization",
+        "name": "PyPI",
+        "url": "https://pypi.org"
+      },
+      "runtimePlatform": "Python 3",
+      "sameAs": "https://pypi.org/project/pandas/",
+      "license": "https://spdx.org/licenses/BSD-3-Clause",
+      "version": ">=2.3"
+    },
+    {
+      "type": "SoftwareApplication",
+      "identifier": "scipy",
+      "name": "scipy",
+      "provider": {
+        "type": "Organization",
+        "name": "PyPI",
+        "url": "https://pypi.org"
+      },
+      "runtimePlatform": "Python 3",
+      "sameAs": "https://pypi.org/project/scipy/",
+      "license": "https://spdx.org/licenses/BSD-3-Clause",
+      "version": ">=1.16.0"
+    },
+    {
+      "type": "SoftwareApplication",
+      "identifier": "scikit-learn",
+      "name": "scikit-learn",
+      "provider": {
+        "type": "Organization",
+        "name": "PyPI",
+        "url": "https://pypi.org"
+      },
+      "runtimePlatform": "Python 3",
+      "sameAs": "https://pypi.org/project/scikit-learn/",
+      "license": "https://spdx.org/licenses/BSD-3-Clause",
+      "version": ">=1.7.0"
+    }
+  ],
+  "softwareSuggestions": [
+    {
+      "type": "SoftwareApplication",
+      "identifier": "matplotlib",
+      "name": "matplotlib",
+      "provider": {
+        "type": "Organization",
+        "name": "PyPI",
+        "url": "https://pypi.org"
+      },
+      "runtimePlatform": "Python 3",
+      "sameAs": "https://pypi.org/project/matplotlib/",
+      "license": "https://matplotlib.org/stable/project/license.html",
+      "version": ">=3.11.0",
+      "description": "Recommended, the extra 'viz'. Draws the plots in png folder."
+    },
+    {
+      "type": "SoftwareApplication",
+      "identifier": "PyYAML",
+      "name": "PyYAML",
+      "provider": {
+        "type": "Organization",
+        "name": "PyPI",
+        "url": "https://pypi.org"
+      },
+      "runtimePlatform": "Python 3",
+      "sameAs": "https://pypi.org/project/PyYAML/",
+      "license": "https://spdx.org/licenses/MIT",
+      "version": ">=6.0.1",
+      "description": "Optional, the extra 'yaml'. Needed only to read or write a config file that is not .json."
+    },
+    {
+      "type": "SoftwareApplication",
+      "identifier": "mdcgenpy",
+      "name": "mdcgenpy",
+      "provider": {
+        "type": "Organization",
+        "name": "GitHub",
+        "url": "https://github.com"
+      },
+      "runtimePlatform": "Python 3",
+      "sameAs": "https://github.com/CN-TU/mdcgenpy",
+      "license": "https://github.com/CN-TU/mdcgenpy/blob/master/LICENSE",
+      "description": "Optional. Needed only for data_source 'mdcgen'. It is a GPL-3.0 repository."
+    }
+  ],
+  "softwareVersion": "0.8.0rc2",
+  "version": "0.8.0rc2"
 }
