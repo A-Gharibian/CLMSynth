@@ -1,5 +1,5 @@
 % !CLMSynth-doc = configuration-troubleshooting
-% !CLMSynth-version = 0.8.0rc2
+% !CLMSynth-version = 0.8.0rc3
 
 \documentclass[a4paper,11pt]{article}
 \usepackage[T1]{fontenc}
@@ -213,7 +213,7 @@ per-row \texttt{recall\_target} & \texttt{target\_metric} is set & Overridden by
 \vcode{102} & \texttt{perfect} with $M\neq K$ & A bijection needs exactly one label per cluster & Set \texttt{num\_classes} to the true cluster count, or switch to \texttt{custom}. \\
 \vcode{103} & \texttt{single} with $M<2$ or $K<2$ & Single needs a target label \emph{and} at least one other, over $\geq2$ clusters & Raise \texttt{num\_classes}; use data with $\geq2$ clusters. \\
 \vcode{104} & \texttt{single\_match.label} / a row \texttt{label} / a \texttt{feature\_dependence} entry \texttt{label} not an integer in $0..M{-}1$ & The label id does not exist & Use a value in $0..$\texttt{num\_classes}$-1$. \\
-\vcode{105} & \texttt{single\_match.cluster} / a row \texttt{cluster} not among the data's ids & Typo, or wrong id \emph{type} (\texttt{byoc} ids are whatever your CSV column holds, and may be strings) & Use an id from the data; match the type (int vs string). \\
+\vcode{105} & \texttt{single\_match.cluster} / a row \texttt{cluster} not among the data's ids & Typo, or an id the dataset does not hold (cluster ids are integers; a non-integer id is \vcode{141}) & Use an integer id from the data. \\
 \vcode{106} & explicit \texttt{proportions} do not sum to $1$ (tol.\ $10^{-6}$) & Not a probability distribution & Rescale so the entries sum to $1$. \\
 \vcode{107} & \texttt{skew\_rule} not in \{\texttt{geometric},\texttt{dominant\_minority},\texttt{dirichlet}\} & Unrecognised skew rule & Use one of the three, or give \texttt{proportions} directly. \\
 \vcode{108} & \texttt{split\_rule} not in \{\texttt{proportional\_to\_size},\texttt{equal}\} & Unrecognised split rule & Use one of the two. \\
@@ -228,7 +228,7 @@ per-row \texttt{recall\_target} & \texttt{target\_metric} is set & Overridden by
 \vcode{116} & \texttt{competing\_noise.favors} not \texttt{core}/\texttt{boundary}/\texttt{random} & Unrecognised placement side & Use one of the three. \\
 \vcode{117} & \texttt{competing\_noise.share} outside $[0,1]$ & Share is a fraction of leftover points & Choose \texttt{share} in $[0,1]$. \\
 \vcode{118} & \texttt{competing\_noise.label} outside $0..M{-}1$ & The competing label id does not exist & Use a valid label id. \\
-\vcode{119} & \texttt{competing\_noise.cluster} not among the data's ids & \phantom{ } Typo or wrong id type & Use an existing cluster id. \\
+\vcode{119} & \texttt{competing\_noise.cluster} not among the data's ids & Typo, or an id the dataset does not hold (cluster ids are integers; a non-integer id is \vcode{141}) & Use an existing integer cluster id. \\
 \vcode{120} & \texttt{target\_metric}: every probed $\alpha\in[0,1]$ is infeasible & No recall level fits this dataset. A warning above it names the levels that code blocked. & Apply the fix of the quoted code.\\
 \vcode{121} & \texttt{proportions} length $\neq$ \texttt{num\_classes} & The surplus entries became label ids that \texttt{num\_classes} never declared, written into the dataset through \texttt{uniform}/\texttt{concentrated}. & Provide exactly \texttt{num\_classes} proportions. Not raised under \texttt{balance: balanced} (or absent), where \texttt{proportions} are ignored (\wcode{301}), nor under \texttt{perfect} (\wcode{302}). \\
 \vcode{122} & \texttt{target\_metric.scope} not \texttt{pair}/\texttt{global} & Unrecognized scope string & Use \texttt{pair} or \texttt{global}. \\

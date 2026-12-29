@@ -139,47 +139,38 @@ def bijection(M, recall=0.8, **extra):
 
 def cases():
     """(name, geometry_key, cfg) triples spanning the valid configuration space."""
-    out: list[Any] = []
+    out: list[Any] = [(
+        "perfect",
+        "equal_4x200",
+        {
+            "num_classes": 4,
+            "balance": "balanced",
+            "matching_mode": "perfect",
+            "centroid_dependence": placement(),
+        },
+    ), (
+        "random",
+        "equal_4x200",
+        {
+            "num_classes": 4,
+            "balance": "balanced",
+            "matching_mode": "random",
+            "centroid_dependence": placement(),
+        },
+    ), (
+        "single",
+        "equal_4x200",
+        {
+            "num_classes": 4,
+            "balance": "balanced",
+            "matching_mode": "single",
+            "single_match": {"cluster": 0, "label": 0},
+            "spillover_rule": "proportional_to_marginal",
+            "centroid_dependence": placement(),
+        },
+    )]
 
     # -- matching modes -----------------------------------------------------
-    out.append(
-        (
-            "perfect",
-            "equal_4x200",
-            {
-                "num_classes": 4,
-                "balance": "balanced",
-                "matching_mode": "perfect",
-                "centroid_dependence": placement(),
-            },
-        )
-    )
-    out.append(
-        (
-            "random",
-            "equal_4x200",
-            {
-                "num_classes": 4,
-                "balance": "balanced",
-                "matching_mode": "random",
-                "centroid_dependence": placement(),
-            },
-        )
-    )
-    out.append(
-        (
-            "single",
-            "equal_4x200",
-            {
-                "num_classes": 4,
-                "balance": "balanced",
-                "matching_mode": "single",
-                "single_match": {"cluster": 0, "label": 0},
-                "spillover_rule": "proportional_to_marginal",
-                "centroid_dependence": placement(),
-            },
-        )
-    )
     for g, sizes in GEOMETRIES.items():
         K = len(sizes)
         out.append((f"custom_bijection[{g}]", g, bijection(K, recall=safe_recall(sizes, K))))

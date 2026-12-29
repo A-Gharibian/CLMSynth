@@ -17,7 +17,7 @@ from .clm_errors import clm_missing
 from .clm_label_engine import (
     _base_seed,
     _check_config,
-    _reject_deprecated,
+    _reject_removed,
     _RngLike,
     generate_clm_labels,
 )
@@ -28,6 +28,7 @@ from .metrics import clustering_ari, clustering_mcc
 __all__ = ["DatasetContext", "LabelGenerator", "build_context", "generate_additional_labels"]
 
 log: logging.Logger = logging.getLogger(__name__)
+
 
 @dataclass
 class DatasetContext:
@@ -210,6 +211,7 @@ class LabelGenerator:
         """From a config's label_generation block, with the run's default for
         each setting it leaves out or leaves empty. `seed` comes resolved: an
         absent or valueless seed is decided by the run."""
+
         def given(key: str) -> Any:
             value = block.get(key)
             return default(f"label_generation.{key}") if value is None else value
@@ -252,12 +254,12 @@ class LabelGenerator:
                                         report=report)
 
 
-@_reject_deprecated(
+@_reject_removed(
     max_positional=4,
     positional_replacements={
-        5: ("positional 'noise' is deprecated; use 'clm_config' instead "
+        5: ("positional 'noise' was removed in 0.8.0; use 'clm_config' instead "
             "(e.g. matching_mode, recall_target, competing_noise)."),
-        6: ("positional 'noise' and 'seed' are deprecated; use 'clm_config' "
+        6: ("positional 'noise' and 'seed' were removed in 0.8.0; use 'clm_config' "
             "and 'rng' instead (e.g. rng=42)."),
     },
     keyword_replacements={
@@ -311,7 +313,7 @@ def generate_additional_labels(
     Raises
     ------
     TypeError
-        If ``rng`` is invalid (such as a ``bool``) or if deprecated ``seed`` or
+        If ``rng`` is invalid (such as a ``bool``) or if the removed ``seed`` or
         ``noise`` arguments are supplied (use ``rng=`` and ``clm_config``).
     KeyError
         If ``source_labeling`` is not in ``context.ground_truths``.

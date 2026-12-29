@@ -5,6 +5,23 @@ label generator behavior are additionally explained in the user manual.
 
 ---
 
+## [0.8.0rc3] — 2026-12-29 (TestPyPI)
+
+### Changed
+
+- `PyYAML` optional floor is now `>=6.0.2`.
+- `TypeError` diagnostics for `seed` and `noise` now report removal in `0.8.0` rather
+  than deprecation.
+
+### Fixed
+
+- Batch worker and wizard subprocess runs pass `-P` to Python so the working folder
+  cannot shadow the installed `clmsynth` package.
+- `plot_run_folder` accepts only `Cluster_<n>` ground-truth column names from summary
+  files before building `png/` output paths.
+- `generate_clm_labels` counts cluster sizes in one `np.unique` pass and checks
+  `[CLM-127]` before per-cluster work.
+
 ## [0.8.0rc2] — 2026-12-11 (TestPyPI)
 
 ### Added

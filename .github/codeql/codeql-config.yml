@@ -1,0 +1,18 @@
+# CodeQL configuration for the advanced setup in .github/workflows/codeql.yml.
+#
+# CLMSynth is a local CLI and library: the paths, config files and values it
+# takes come from the person running it, who already has the same rights the
+# process has. The rules below assume an untrusted party across a trust boundary
+# (e.g. a web request), so here they only ever report noise.
+# Revisit this if CLMSynth gains a server mode or takes input from anyone else.
+name: "CLMSynth CodeQL config"
+
+query-filters:
+  # CWE-22: output/config paths come from the invoking user's own CLI flags,
+  # wizard prompts or API arguments.
+  - exclude:
+      id: py/path-injection
+  # CWE-117: logs go to the console and a plain-text .log in the user's own
+  # run folder; nothing renders, aggregates or audits them.
+  - exclude:
+      id: py/log-injection

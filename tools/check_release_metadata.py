@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Every file has a declreation of the current version and date,
+"""Every file has a declaration of the current version and date,
 this script checks if the release date and version agree overall."""
 
 from __future__ import annotations

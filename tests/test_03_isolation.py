@@ -409,6 +409,7 @@ def test_importing_main_loads_no_yaml():
     assert result.stdout.strip() == "False", "importing clmsynth.__main__ loaded yaml"
 
 
+@pytest.mark.slow
 def test_a_json_config_runs_without_pyyaml(tmp_path):
     """The whole CLI path, and its resolved config run again, with no PyYAML."""
     config_path = tmp_path / "config.json"
@@ -431,6 +432,7 @@ def test_a_json_config_runs_without_pyyaml(tmp_path):
     assert (rerun_dir / "csv" / name).read_bytes() == (run_dir / "csv" / name).read_bytes()
 
 
+@pytest.mark.slow
 def test_any_other_config_file_without_pyyaml_names_the_extra(tmp_path):
     config_path = tmp_path / "config.yaml"
     config_path.write_text("global_settings: {}\n", encoding="utf-8")
@@ -441,6 +443,7 @@ def test_any_other_config_file_without_pyyaml_names_the_extra(tmp_path):
     assert 'pip install "clmsynth[yaml]"' in result.stderr, result.stderr
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("module", ["_config_gen.generate_config", "_config_gen.config_wizard"])
 def test_the_config_tools_without_pyyaml_name_the_extra(module):
     """Before any payload is read or any question is asked."""
@@ -450,6 +453,7 @@ def test_the_config_tools_without_pyyaml_name_the_extra(module):
     assert 'pip install "clmsynth[yaml]"' in result.stdout + result.stderr
 
 
+@pytest.mark.slow
 def test_a_batch_runs_each_config_in_its_own_process(tmp_path, monkeypatch, caplog):
     """Two configs, one refused, two at a time. Each run keeps its own folder and
     log, the summary names each config's run, and the batch exits 3, as a run

@@ -110,7 +110,7 @@ def validate_import(df: pd.DataFrame, header: list[str], cluster_column: str,
         problems.append(
             f"the file has no data rows ({len(df)} row(s), {len(df.columns)} column(s)); "
             "a header alone is not a clustering")
-        return problems                       # nothing below can say anything useful
+        return problems  # nothing below can say anything useful
 
     duplicates = sorted(h for h, n in Counter(header).items() if n > 1)
     if duplicates:
@@ -380,7 +380,7 @@ SOURCE: Final[Source] = Source(
     metadata={
         "local": {
             "description": "Bring-your-own-clusters: your CSV with feature columns and exactly "
-                            "one cluster-id column (named by byoc_suite.cluster_column).",
+                           "one cluster-id column (named by byoc_suite.cluster_column).",
             "examples": "the CSV path(s) listed in byoc_suite.datasets"
         },
     },

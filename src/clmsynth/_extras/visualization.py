@@ -268,6 +268,9 @@ def render_dataset_plots(final_df: pd.DataFrame, feature_cols: list[str],
 
 
 _SUMMARY_CONFIG = "===== CLM label configuration =====\n"
+# The only ground-truth column a run writes (labeling.py names it by position). The
+# name read back from a summary becomes part of a png path, so nothing else passes.
+_GROUND_TRUTH_COLUMN = re.compile(r"Cluster_\d+")
 
 
 def plot_run_folder(run_dir: str | Path) -> int:
@@ -289,6 +292,11 @@ def plot_run_folder(run_dir: str | Path) -> int:
         title = f"{head['Source'].rpartition(' (')[0]}: {head['Dataset']}"
         source_labeling, _, gt = head["Ground-truth labeling"].partition("  ->  ")
         gt_col = None if gt == "(none)" else gt
+        if gt_col is not None and not _GROUND_TRUTH_COLUMN.fullmatch(gt_col):
+            log.warning(f"'{stem}': the summary '{txt}' names the ground-truth column "
+                        f"{gt_col!r}, which a run never writes (Cluster_<n>); "
+                        f"skipping its plots.")
+            continue
         try:
             clm_config = json.JSONDecoder().raw_decode(
                 text, text.index(_SUMMARY_CONFIG) + len(_SUMMARY_CONFIG))[0]

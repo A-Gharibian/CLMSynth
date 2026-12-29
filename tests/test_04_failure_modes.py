@@ -704,6 +704,36 @@ def test_plot_run_folder_draws_and_counts_what_the_run_would(tmp_path, monkeypat
     assert all(p.read_bytes().startswith(b"\x89PNG\r\n\x1a\n") for p in plots)
 
 
+def test_plot_run_folder_refuses_a_ground_truth_name_a_run_never_writes(
+        tmp_path, monkeypatch, caplog, visualization):
+    """CWE-22: the ground-truth column read back from info/<stem>.txt became part of
+    the png path, so a crafted run folder (summary and CSV header both naming
+    `../../../escape`) wrote a .png outside png/, mkdir creating the folder the `..`
+    stepped out of. Only `Cluster_<n>` passes; anything else skips that dataset's plots."""
+    inputs = tmp_path / "input"
+    inputs.mkdir()
+    pd.DataFrame({"f1": np.arange(20) / 10, "f2": np.linspace(0.0, 1.0, 20),
+                  "cluster": np.repeat([0, 1], 10)}).to_csv(inputs / "two_feat.csv", index=False)
+    code, survivors = run_main(tmp_path, monkeypatch,
+                               minimal_byoc_config(inputs, tmp_path / "out", ["two_feat"]))
+    assert code == 0
+
+    run_dir = tmp_path / "out" / survivors[0]
+    hostile = "../../../escape"
+    txt = run_dir / "info" / "byoc-local-two_feat.txt"
+    summary = txt.read_text(encoding="utf-8")
+    assert summary.count("  ->  Cluster_0") == 1
+    txt.write_text(summary.replace("  ->  Cluster_0", f"  ->  {hostile}"), encoding="utf-8")
+    csv_path = run_dir / "csv" / "byoc-local-two_feat.csv"
+    pd.read_csv(csv_path).rename(columns={"Cluster_0": hostile}).to_csv(csv_path, index=False)
+
+    with caplog.at_level(logging.WARNING):
+        assert visualization.plot_run_folder(run_dir) == 0
+    assert "which a run never writes" in caplog.text
+    assert not list(tmp_path.rglob("*.png")), "a plot was written for a refused name"
+    assert [p.name for p in (run_dir / "png").iterdir()] == []
+
+
 # ---------------------------------------------------------------------------
 # The interactive branch: a shown figure belongs to the viewer
 # ---------------------------------------------------------------------------
@@ -747,6 +777,7 @@ def test_saved_plot_does_not_go_through_pyplot(monkeypatch, tmp_path, visualizat
     assert saved, "a saved plot reached pyplot"
 
 
+@pytest.mark.slow
 def test_plots_from_worker_threads_match_sequential_ones(tmp_path, visualization):
     """Four plots drawn at once from worker threads are pixel-identical to the same
     four drawn one after another."""
@@ -1916,6 +1947,7 @@ def test_the_summary_says_a_dataset_is_short_of_its_labels(tmp_path, monkeypatch
     assert "3 of 5 labels written" in next(txt_dir.glob("*.txt")).read_text(encoding="utf-8")
 
 
+@pytest.mark.slow
 def test_a_batch_passes_a_config_whose_name_starts_with_a_dash(tmp_path, monkeypatch):
     """`clmsynth -- -a.json b.json` reached each child as a bare argument, which
     its argparse read as an option: exit 2 for a config that runs."""
@@ -1926,6 +1958,25 @@ def test_a_batch_passes_a_config_whose_name_starts_with_a_dash(tmp_path, monkeyp
     root = str(Path(clmsynth.__file__).resolve().parents[1])
     env = {**os.environ, "PYTHONPATH": root}
     code, output = batch_run._run_config("-a.json", ["--no-viz"], env)
+    assert code == 0, output[-300:]
+
+
+@pytest.mark.slow
+def test_a_batch_child_does_not_import_a_clmsynth_from_the_working_folder(tmp_path, monkeypatch):
+    """CWE-426: each batch child ran `python -m clmsynth`, which puts the working
+    folder first on sys.path, so a clmsynth.py there ran in place of the installed
+    package. The child runs with -P; PYTHONPATH still reaches it."""
+    from clmsynth._extras import batch_run
+
+    (tmp_path / "one.json").write_text(json.dumps(one_fabricated(tmp_path)), encoding="utf-8")
+    marker = tmp_path / "planted_module_ran"
+    (tmp_path / "clmsynth.py").write_text(
+        f"open({str(marker)!r}, 'w').close()\nraise SystemExit(99)\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    root = str(Path(clmsynth.__file__).resolve().parents[1])
+    env = {**os.environ, "PYTHONPATH": root}
+    code, output = batch_run._run_config("one.json", ["--no-viz"], env)
+    assert not marker.exists(), "the batch child imported clmsynth.py from the working folder"
     assert code == 0, output[-300:]
 
 
@@ -1951,6 +2002,7 @@ def run_guide(command, flag, folder):
                           timeout=60, check=False)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("flag", ["--help", "-h"])
 @pytest.mark.parametrize("command", GUIDES)
 def test_help_prints_usage_and_exits_0(command, flag, tmp_path):
@@ -1960,6 +2012,7 @@ def test_help_prints_usage_and_exits_0(command, flag, tmp_path):
     assert command in done.stdout
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("command", GUIDES)
 def test_help_writes_nothing_and_asks_nothing(command, tmp_path):
     done = run_guide(command, "--help", tmp_path)
@@ -1967,11 +2020,13 @@ def test_help_writes_nothing_and_asks_nothing(command, tmp_path):
     assert not list(tmp_path.iterdir())
 
 
+@pytest.mark.slow
 def test_config_help_names_its_arguments(tmp_path):
     text = run_guide("clmsynth-config", "--help", tmp_path).stdout.lower()
     assert "payload" in text and "output" in text
 
 
+@pytest.mark.slow
 def test_a_mistyped_option_is_a_usage_error_not_a_payload(tmp_path):
     done = run_guide("clmsynth-config", "--helpp", tmp_path)
     assert done.returncode == 2
@@ -2728,6 +2783,14 @@ def test_cache_and_no_cache_together_are_a_usage_error():
     assert stopped.value.code == 2
 
 
+def test_version_prints_the_package_version_and_exits_0(capsys):
+    """`clmsynth --version`, for bug reports: no config is read, no run starts."""
+    with pytest.raises(SystemExit) as stopped:
+        clmsynth.__main__._parse_args(["--version"])
+    assert stopped.value.code == 0
+    assert capsys.readouterr().out.strip() == f"clmsynth {clmsynth.__version__}"
+
+
 @pytest.mark.parametrize(("cache", "flag", "other"), [(True, "--cache", "--no-cache"),
                                                       (False, "--no-cache", "--cache")])
 def test_a_batch_tells_every_run_whether_to_cache(monkeypatch, caplog, cache, flag, other):
@@ -2743,3 +2806,155 @@ def test_a_batch_tells_every_run_whether_to_cache(monkeypatch, caplog, cache, fl
     assert len(told) == 2 and all(flag in flags and other not in flags for flags in told)
     folder = f"Dataset cache: '{dataset_cache.cache_folder()}'; --no-cache"
     assert (folder in caplog.text) is cache
+
+
+def test_batch_configs_expands_a_folder_sorted_and_keeps_folder_mode(tmp_path):
+    for name in ("b.json", "a.json", "notes.txt"):
+        (tmp_path / name).write_text("{}", encoding="utf-8")
+    (tmp_path / "subdir").mkdir()
+
+    configs, is_batch = batch_run.batch_configs([str(tmp_path)])
+    assert configs == [str(tmp_path / "a.json"), str(tmp_path / "b.json")]
+    assert is_batch is True
+
+    (tmp_path / "b.json").unlink()
+    assert batch_run.batch_configs([str(tmp_path)]) == ([str(tmp_path / "a.json")], True)
+
+
+@pytest.mark.parametrize(("kind", "expected"), [
+    ("output", "holds run folders"),
+    ("mixed", "holds both JSON and YAML configs"),
+    ("empty", "holds no config"),
+])
+def test_batch_folder_refusals_exit_2(tmp_path, monkeypatch, caplog, kind, expected):
+    from clmsynth._run_folders import make_subfolders
+
+    if kind == "output":
+        (tmp_path / "a.json").write_text("{}", encoding="utf-8")
+        run_dir = tmp_path / "20261229_120000_Fabricated"
+        run_dir.mkdir()
+        make_subfolders(run_dir)
+    elif kind == "mixed":
+        (tmp_path / "a.json").write_text("{}", encoding="utf-8")
+        (tmp_path / "a.yaml").write_text("{}", encoding="utf-8")
+
+    monkeypatch.setattr(clmsynth.__main__, "configure_cli_logging", lambda: None)
+    monkeypatch.setattr(sys, "argv", ["clmsynth", str(tmp_path)])
+    with (
+        caplog.at_level(logging.CRITICAL, logger="clmsynth"),
+        pytest.raises(SystemExit) as stopped,
+    ):
+        clmsynth.__main__.main()
+    assert stopped.value.code == 2
+    assert expected in caplog.text
+
+
+def test_duplicate_configs_run_once_and_collapse_when_only_one_remains(
+        tmp_path, monkeypatch, caplog):
+    a, b = tmp_path / "a.json", tmp_path / "b.json"
+    a.write_text("{}", encoding="utf-8")
+    b.write_text("{}", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    with caplog.at_level(logging.WARNING, logger="clmsynth"):
+        configs, is_batch = batch_run.batch_configs([str(a), "b.json", "./a.json"])
+    assert configs == [str(a), "b.json"] and is_batch is True
+    assert "is the same config" in caplog.text
+
+    assert batch_run.batch_configs(["a.json", "a.json"]) == (["a.json"], False)
+
+
+@pytest.mark.parametrize(("codes", "expected"), [
+    ([0, 0], 0),
+    ([0, 2], 3),
+    ([3, 2], 3),
+    ([1, 2], 1),
+    ([2, 2], 2),
+    ([0, 130], 130),
+    ([130, 143], 143),
+])
+def test_batch_exit_status_precedence(codes, expected):
+    assert batch_run._batch_status(codes) == expected
+
+
+def test_a_stopped_batch_finishes_running_work_and_leaves_the_rest(monkeypatch, caplog):
+    before_int = signal.getsignal(signal.SIGINT)
+    before_term = signal.getsignal(signal.SIGTERM)
+
+    guard = batch_run._StopOnSignal()
+    guard._record(signal.SIGTERM, None)
+    assert guard.status == 143
+    assert signal.getsignal(signal.SIGINT) == before_int
+    assert signal.getsignal(signal.SIGTERM) == before_term
+
+    started: list[tuple[str, list[str]]] = []
+    real_stop_cls = batch_run._StopOnSignal
+    holders: list[Any] = []
+
+    def capture_stop() -> Any:
+        inst = real_stop_cls()
+        holders.append(inst)
+        return inst
+
+    def ran(config: str, flags: list[str], env: dict[str, str]) -> tuple[int, str]:
+        started.append((config, flags))
+        # Set stop status directly: signal.signal() cannot run on the worker thread.
+        holders[0].status = 143
+        out = (
+            "2026-12-29 12:00:00,000 - INFO - Run 20261229_120000_Fabricated"
+            " from config 'a.json'.\n"
+            "2026-12-29 12:00:00,050 - INFO - The failed run's folder"
+            " 'OUT/20261229_120000_Fabricated' was removed."
+            " Run with --keep-failed to keep its config and log.\n"
+        )
+        return 2, out
+
+    monkeypatch.setattr(batch_run, "_StopOnSignal", capture_stop)
+    monkeypatch.setattr(batch_run, "_run_config", ran)
+    with caplog.at_level(logging.INFO, logger="clmsynth"):
+        status = batch_run.run_batch(
+            ["a.json", "b.json", "c.json"], 1, cache=False, allow_network_paths=True,
+        )
+
+    assert status == 143
+    assert [cfg for cfg, _ in started] == ["a.json"]
+    assert "--allow-network-paths" in started[0][1]
+    assert "a.json: exit 2, run 20261229_120000_Fabricated, folder removed" in caplog.text
+    assert "b.json: not started" in caplog.text and "c.json: not started" in caplog.text
+    assert signal.getsignal(signal.SIGINT) == before_int
+    assert signal.getsignal(signal.SIGTERM) == before_term
+
+
+# ---------------------------------------------------------------------------
+# Release metadata and conda recipe checks (tools/check_release_metadata.py)
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def meta_tool(yaml):
+    import importlib.util
+
+    path = Path(__file__).resolve().parents[1] / "tools" / "check_release_metadata.py"
+    if not path.is_file():
+        pytest.skip("repository tools/ directory is absent")
+    spec = importlib.util.spec_from_file_location("_repo_check_release_metadata", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_release_metadata_and_recipe_fault_checks(meta_tool):
+    """Live declarations agree, and `recipe_faults` reports version, digest and
+    metadata disagreements against `pyproject.toml`."""
+    ver, found, dates, rel_date, live_faults, _ = meta_tool.collect()
+    assert all(v == ver for v in found.values()) and live_faults == []
+    assert rel_date is not None and dates is not None and all(d == rel_date for d in dates.values())
+
+    pinned, faults = meta_tool.recipe_faults(
+        "context:\n  version: '0.0.0'\nsource:\n  sha256: bad\n"
+    )
+    assert pinned == "0.0.0"
+    assert any("version:" in f for f in faults)
+    assert any("source.sha256" in f for f in faults)
+    assert any("about.description is missing" in f for f in faults)

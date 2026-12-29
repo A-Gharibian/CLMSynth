@@ -23,6 +23,9 @@ away. This module pins the first two; ruff enforces the other two
 """
 
 import re
+import subprocess
+import sys
+import types
 from pathlib import Path
 
 import numpy as np
@@ -377,3 +380,28 @@ def test_a_seed_is_asked_only_of_a_source_that_reads_it(stdin):
     stdin.extend(["", "", ""])  # the group, its datasets, the seed
     assert wizard._registry_suite("fabricated_data")["seed"] == 42
     assert not stdin
+
+
+def test_run_now_starts_the_installed_clmsynth_with_safe_path(monkeypatch, tmp_path):
+    """CWE-426: the run-now step started `python -m clmsynth`, which imports a
+    clmsynth.py or clmsynth/ from the working folder first. It passes -P; the batch
+    runner's real child is exercised in test_04_failure_modes."""
+    answers = {"output.format": "json", "output.path": str(tmp_path / "cfg.json"),
+               "run.now": True, "run.plots": True}
+    gs = {"data_source": "fabricated_data", "output_dir": str(tmp_path / "OUT")}
+    monkeypatch.setattr(wizard, "build_source", lambda: ("fabricated_data", gs, {}, None))
+    monkeypatch.setattr(wizard, "build_label_generation", lambda source: {})
+    monkeypatch.setattr(wizard, "build_clm", lambda known_k=None: {})
+    monkeypatch.setattr(wizard, "ask_from", lambda key, **override: answers[key])
+    monkeypatch.setattr(wizard, "_save_config", lambda config, out: out)
+    started = []
+
+    def run(argv, **kwargs):
+        started.append(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(wizard, "subprocess", types.SimpleNamespace(run=run))
+    wizard._run()
+    assert len(started) == 1
+    assert started[0][:4] == [sys.executable, "-P", "-m", "clmsynth"]
+    assert started[0][-2:] == ["--", str(tmp_path / "cfg.json")]

@@ -63,7 +63,6 @@ BANDS = {
     "KeyError_2xx": RAISES,
 }
 
-
 MECHANISM_OVERRIDES = {**dict.fromkeys(PER_DATASET_CODES, LOGGED), 120: LOGGED, 153: RAISES}
 
 
@@ -181,8 +180,8 @@ def test_byoc_cluster_column_wrong_type_is_rejected(cluster_column, tmp_path):
         tmp_path / "tc.csv", index=False
     )
     assert (
-        fetch_byoc_data(dataset_name="tc", input_dir=str(tmp_path), cluster_column=cluster_column)
-        is None
+            fetch_byoc_data(dataset_name="tc", input_dir=str(tmp_path), cluster_column=cluster_column)
+            is None
     )
 
 
@@ -283,6 +282,25 @@ def test_cardinality_guard():
             rng=1,
         )
     assert "[CLM-127]" in str(excinfo.value)
+
+
+def test_cluster_count_is_refused_before_any_per_cluster_work():
+    """CWE-834: the cluster sizes were counted with one full scan per cluster before
+    the [CLM-127] cap, O(N*K) on a file of many tiny clusters (300 000 distinct IDs
+    took about a minute). One np.unique pass counts them, and the cap comes first.
+
+    The sizes must be the ones the old scan gave, keyed and ordered by sorted ID:
+    under `perfect`, label i takes the size of the i-th smallest cluster ID."""
+    many = np.arange(300_000)
+    with pytest.raises(ValueError) as excinfo:
+        generate_clm_labels(many, None, {"num_classes": 2, "matching_mode": "random"}, rng=1)
+    assert "[CLM-127]" in str(excinfo.value)
+
+    ids = pd.Series([7] * 5 + [3] * 2 + [11] * 4 + [7], index=range(100, 112))
+    labels = generate_clm_labels(ids, None, {"num_classes": 3, "matching_mode": "perfect"},
+                                 rng=1)
+    assert labels.index.equals(ids.index)
+    assert np.bincount(labels.to_numpy(), minlength=3).tolist() == [2, 6, 4]
 
 
 # The base payload the render-time cases below mutate.
@@ -651,14 +669,14 @@ def _two_labels(**extra):
                                   for k in range(2)], **extra}
 
 
-_IGNORED_PROPORTIONS = _two_labels(proportions=[0.5, 0.5])                 # [CLM-301]
-_MOVED_COUNTS = _two_labels(spillover_rule="uniform")                      # [CLM-304]
+_IGNORED_PROPORTIONS = _two_labels(proportions=[0.5, 0.5])  # [CLM-301]
+_MOVED_COUNTS = _two_labels(spillover_rule="uniform")  # [CLM-304]
 _MISSED_TARGET: dict[str, Any] = {"num_classes": 2, "matching_mode": "custom",
                                   "balance": "unbalanced",
-                  "proportions": [0.9, 0.1],
-                  "assignment_matrix": [{"clusters": [0], "label": 0},
-                                        {"clusters": [1], "label": 1}],
-                  "target_metric": {"type": "mcc", "value": 1.0}}           # [CLM-306]
+                                  "proportions": [0.9, 0.1],
+                                  "assignment_matrix": [{"clusters": [0], "label": 0},
+                                                        {"clusters": [1], "label": 1}],
+                                  "target_metric": {"type": "mcc", "value": 1.0}}  # [CLM-306]
 
 
 def test_collect_codes_is_public_in_clm_errors_only():
@@ -752,9 +770,63 @@ def test_blocks_may_close_out_of_order():
     first = labels("first", [_IGNORED_PROPORTIONS])
     second = labels("second", [_MOVED_COUNTS, _MOVED_COUNTS])
     next(first)
-    next(second)            # opens inside first: its call reaches both blocks
-    next(first, None)       # first closes while second is open
+    next(second)  # opens inside first: its call reaches both blocks
+    next(first, None)  # first closes while second is open
     next(second)
     next(second, None)
     generate_clm_labels(_TWO, _TWO_COORDS, _IGNORED_PROPORTIONS, rng=1)
     assert (seen["first"], seen["second"]) == ([301, 304], [304, 304])
+
+
+# ---------------------------------------------------------------------------
+# Catalog generator guards (tools/CLM_catalog_gen.py)
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def catalog_tool(yaml):
+    import importlib.util
+
+    path = Path(__file__).resolve().parents[1] / "tools" / "CLM_catalog_gen.py"
+    if not path.is_file():
+        pytest.skip("repository tools/ directory is absent")
+    spec = importlib.util.spec_from_file_location("_repo_catalog_gen", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_catalog_generator_covers_every_registered_code_and_rejects_bad_flags(catalog_tool):
+    """Every `[CLM-###]` code has one builder, and an unknown flag exits rather
+    than being taken as an `OUT_DIR` path."""
+    assert catalog_tool.duplicate_case_codes() == []
+    assert catalog_tool.check_builder_coverage() == ([], [])
+    with pytest.raises(SystemExit):
+        catalog_tool._parse_args(["--threads"])
+
+
+def test_catalog_generator_folder_guards_preserve_non_catalog_files(
+        tmp_path, monkeypatch, catalog_tool):
+    """`_check_out_dir` and `_checked_rmtree` refuse a file target, a populated
+    non-catalog folder, or a path outside OUT/BUILD without deleting anything."""
+    file_target = tmp_path / "file.txt"
+    file_target.write_text("keep", encoding="utf-8")
+    monkeypatch.setattr(catalog_tool, "OUT", file_target)
+    with pytest.raises(SystemExit, match="not a directory"):
+        catalog_tool._check_out_dir()
+    assert file_target.read_text(encoding="utf-8") == "keep"
+
+    foreign = tmp_path / "unrelated"
+    foreign.mkdir()
+    (foreign / "paper.tex").write_text("precious", encoding="utf-8")
+    monkeypatch.setattr(catalog_tool, "OUT", foreign)
+    with pytest.raises(SystemExit, match="holds no catalog"):
+        catalog_tool._check_out_dir()
+    assert (foreign / "paper.tex").read_text(encoding="utf-8") == "precious"
+
+    monkeypatch.setattr(catalog_tool, "OUT", tmp_path / "catalog")
+    monkeypatch.setattr(catalog_tool, "BUILD", tmp_path / ".catalog.new")
+    with pytest.raises(SystemExit, match="outside"):
+        catalog_tool._checked_rmtree(foreign)
+    assert (foreign / "paper.tex").read_text(encoding="utf-8") == "precious"

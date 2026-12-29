@@ -11,6 +11,9 @@ Security fixes are applied to the latest release; there is no long-term support 
 | >= `0.8.0` | Currently latest GitHub commit only |
 | < `0.8.0`  | No, not secure                      |
 
+Fixes target Python 3.13 and newer. Python 3.12 is unsupported: it is still tested,
+but a fix is not made or checked for it.
+
 ## Reporting a vulnerability
 
 Report privately through GitHub's

@@ -31,15 +31,14 @@ EXPECTED_COLUMNS = [
     "Label_0",
 ]
 # Four equal clusters, four equal labels, every rule at recall 0.8: the achieved
-# agreement lands on the configured recall.
+# agreement equals the configured recall.
 EXPECTED_MCC = 0.8
 MCC_TOLERANCE = 0.01
 
-# A representative config, not a minimal one: `perfect` matching would exercise
+# A representative config: `perfect` matching would exercise
 # only the cluster->label bijection and could pass while the allocation math is
-# silently wrong. This routes 80% of each label into its own cluster and lets
-# spillover and centroid placement run, so the paths the project actually exists
-# for are all live.
+# wrong. This routes 80% of each label into its own cluster and lets
+# spillover and centroid placement run.
 SMOKE_CONFIG: dict[str, Any] = {
     "global_settings": {
         "data_source": "fabricated_data",
@@ -78,10 +77,9 @@ SMOKE_CONFIG: dict[str, Any] = {
     },
 }
 
-# The upstream payload `generate_base_config` renders into a config, expressed
-# as the minimal set of facts the template needs.
-#
-# `test_06_diagnostics.py` defines a MINIMAL_PAYLOAD with the same contents; 06 mutates its copy per case
+# The upstream payload `generate_base_config` renders into a config.
+# `test_06_diagnostics.py` defines a MINIMAL_PAYLOAD with the same contents;
+# 06 mutates its copy per case
 # (`overrides`/`drop`) to provoke render-time warnings.
 MINIMAL_PAYLOAD = {
     "data_source": "fabricated_data",
@@ -115,7 +113,7 @@ def test_every_module_imports():
 
     Catches import-time errors of any kind, including names used only in
     annotations, 3.14 defers those (PEP 649) while 3.11-3.13 evaluate them
-    eagerly, so a missing import can be invisible on the dev interpreter and
+    so a missing import can be invisible on the dev interpreter and
     fatal everywhere else.
     """
     import clmsynth

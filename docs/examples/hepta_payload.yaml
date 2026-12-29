@@ -1,6 +1,6 @@
-# Template for generate_config.py.
+# Example payload for clmsynth-config.
 # This file is the minimal configuration;
-# generate_config.py renders it into a full config.
+# clmsynth-config renders it into a full config.
 #
 # Usage:
 #   clmsynth-config my_payload.yaml             # writes test_data_config.yaml

@@ -240,10 +240,13 @@ def test_an_absent_profile_is_linear_and_leans_towards_the_favored_end():
 
 def test_step_beats_linear():
     frame = blobs()
+
     def mean_following(profile):
+        """Average feature-following score of `profile` on cluster 0 across eight seeds."""
         return np.mean([following(frame, column(label_frame(frame, custom(
             feature_dependence=[entry(profile=profile)]), seed=s)), 0, "f1", 0)
-            for s in range(8)])
+                        for s in range(8)])
+
     assert mean_following("step") > mean_following("linear") + 0.05
     assert mean_following("step") > 0.8
 
@@ -513,7 +516,6 @@ MALFORMED = {
     "profile-a-number": [entry(profile=3)],
     "a-second-entry-for-a-label": [entry(feature="f1"), entry(feature="f2")],
 }
-
 
 # A missing key and a label are coded as in an assignment_matrix row;
 # every other case is [CLM-141].

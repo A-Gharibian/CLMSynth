@@ -17,6 +17,7 @@ __all__ = [
     "write_then_replace",
 ]
 
+
 def write_all_then_replace(
         files: Sequence[tuple[str | Path, Callable[[Path], object] | str]]) -> None:
     """Writes each file to a temporary file beside its path, then os.replace swaps

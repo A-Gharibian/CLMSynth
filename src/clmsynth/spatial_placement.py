@@ -155,7 +155,7 @@ def _warn_entries_ignored(follows: Sequence[_Follow],
 # ---------------------------------------------------------------------------
 
 def _weighted_pick(idx_avail: np.ndarray, count: int, coreness_avail: np.ndarray,
-                    profile: str, steepness: float, rng: np.random.Generator) -> np.ndarray:
+                   profile: str, steepness: float, rng: np.random.Generator) -> np.ndarray:
     """Selects `count` of the available point indices by the configured
     profile, given each candidate's coreness score."""
     if _off_scale(coreness_avail):
@@ -163,7 +163,7 @@ def _weighted_pick(idx_avail: np.ndarray, count: int, coreness_avail: np.ndarray
     if profile == "step":
         jitter = rng.random(len(idx_avail)) * 1e-9
         order = np.argsort(-(coreness_avail + jitter))
-        return idx_avail[order[:count]]
+        return np.asarray(idx_avail[order[:count]])
     if profile in ("linear", "exponential"):
         # Float16 rounds the 1e-9 floor to zero, making tied minima impossible to draw.
         if coreness_avail.dtype == np.float16:

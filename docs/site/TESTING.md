@@ -1,6 +1,6 @@
 # Test modules
 
-[![Version](https://img.shields.io/badge/version-0.8.0rc2-brightgreen)](https://github.com/A-Gharibian/CLMSynth/releases)
+[![Version](https://img.shields.io/badge/version-0.8.0rc3-brightgreen)](https://github.com/A-Gharibian/CLMSynth/releases)
 
 ## Main tests
 
@@ -26,6 +26,10 @@ Run the offline suite from a checkout. The sdist omits the tests.
 pip install -e ".[test]"
 pytest
 ```
+
+`pytest --fast` skips the tests marked `slow` (about 20: those that start a child
+Python process, and a few heavy computations) and lists them as skipped. CI and
+release checks run the whole suite; `pytest -m slow` runs only the slow ones.
 
 ## CLM Catalogue
 

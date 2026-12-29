@@ -133,7 +133,7 @@ def _largest_remainder_by_group(keys: Sequence[Hashable], quotas: Sequence[_Numb
 
 
 def _skewed_proportions(M: int, skew_rule: str, params: dict[str, Any],
-                         rng: np.random.Generator) -> list[Fraction]:
+                        rng: np.random.Generator) -> list[Fraction]:
     """The label shares, exact from the written settings: dominant_share 0.7 of
     two labels leaves 3/10, not 0.30000000000000004."""
     if skew_rule == "geometric":
@@ -159,7 +159,7 @@ def _skewed_proportions(M: int, skew_rule: str, params: dict[str, Any],
 
 
 def resolve_label_counts(cfg: dict[str, Any], N: int,
-                          rng: np.random.Generator | None = None) -> np.ndarray:
+                         rng: np.random.Generator | None = None) -> np.ndarray:
     """balance='balanced' -> uniform 1/M, always (explicit proportions ignored;
     a warning is logged). Anything else -> explicit `proportions` take
     precedence, and `skew_rule` is the fallback when no proportions are given.
@@ -326,7 +326,7 @@ def _pair_label_counts(cfg: dict[str, Any], cluster_sizes: dict[int, int],
         phi2 = phi * phi
         denom = N - n_k * (1.0 - phi2)
         m_star = n_k if (phi >= 1.0 or denom <= 0) else int(round(phi2 * n_k * N / denom))
-    m_star = min(max(m_star, 1), n_k)                # a present label, capped at the cluster
+    m_star = min(max(m_star, 1), n_k)  # a present label, capped at the cluster
 
     out = np.asarray(m_counts, dtype=int).copy()
     if m_star != out[lstar]:
@@ -478,7 +478,7 @@ def _fit_rounding(rules: list[Rule], quotas: list[Fraction], tp_rows: list[int],
     claim, its part of each of its clusters (the claim split as the rule splits
     it), and a label's total, which may round down but not above the closest."""
     label = [rule.label for rule in rules]
-    x: list[dict[Any, Fraction]] = []          # unrounded parts
+    x: list[dict[Any, Fraction]] = []  # unrounded parts
     for rule, q in zip(rules, quotas, strict=True):
         w = _split_weights(rule.clusters, sizes, split_rule) if len(rule.clusters) > 1 else [1]
         x.append({k: q * wk / sum(w) for k, wk in zip(rule.clusters, w, strict=True)})
@@ -514,22 +514,22 @@ def _fit_rounding(rules: list[Rule], quotas: list[Fraction], tp_rows: list[int],
 
     def moves(node: tuple[str, Any], stage: int) -> Iterator[tuple[str, Any]]:
         kind, key = node
-        if kind == "cluster":                   # a part here gives the point
+        if kind == "cluster":  # a part here gives the point
             for j in sorted((j for j in on[key] if c[j][key] > lo_c[j][key]),
                             key=lambda j: (frac(x[j][key]), -j)):
                 yield ("rule", j)
-        elif kind == "rule":                    # the rule places it elsewhere
+        elif kind == "rule":  # the rule places it elsewhere
             for k in sorted((k for k in rules[key].clusters if c[key][k] < hi_c[key][k]),
                             key=lambda k: -frac(x[key][k])):
                 yield ("cluster", k)
             if stage >= 1 and t[key] > lo_t[key]:
-                yield ("label", label[key])     # or gives it back to its label
-        elif kind == "label":                   # which hands it to another rule
+                yield ("label", label[key])  # or gives it back to its label
+        elif kind == "label":  # which hands it to another rule
             for j in sorted((j for j in of_label[key] if t[j] < hi_t[j]),
                             key=lambda j: -frac(quotas[j])):
                 yield ("rule", j)
             if stage >= 2 and total[key] > lo_l[key]:
-                yield ("rounds down", key)      # or its total rounds down
+                yield ("rounds down", key)  # or its total rounds down
 
     def path_from(k0: Any, stage: int) -> list[tuple[str, Any]] | None:
         parent: dict[tuple[str, Any], tuple[str, Any] | None] = {("cluster", k0): None}
@@ -564,23 +564,23 @@ def _fit_rounding(rules: list[Rule], quotas: list[Fraction], tp_rows: list[int],
             raise clm_infeasible(151, k=k, size=sizes[k], claimed=_shown(claimed[k]),
                                  per_label={lab: _shown(v) for lab, v in per_label[k].items()})
         for (a, ka), (b, kb) in itertools.pairwise(path):
-            if a == "cluster":                  # rule kb's part in cluster ka gives it
+            if a == "cluster":  # rule kb's part in cluster ka gives it
                 c[kb][ka] -= 1
                 load[ka] -= 1
-            elif b == "cluster":                # rule ka places it in cluster kb
+            elif b == "cluster":  # rule ka places it in cluster kb
                 c[ka][kb] += 1
                 load[kb] += 1
-            elif b == "label":                  # rule ka gives it back
+            elif b == "label":  # rule ka gives it back
                 t[ka] -= 1
-            elif b == "rule":                   # label ka hands it to rule kb
+            elif b == "rule":  # label ka hands it to rule kb
                 t[kb] += 1
-            else:                               # label ka's total rounds down
+            else:  # label ka's total rounds down
                 total[ka] -= 1
     return c
 
 
 def _spillover_draws(cfg: dict[str, Any], m_counts: np.ndarray, used_per_label: np.ndarray,
-                      n_spillover: int, rng: np.random.Generator) -> list[int]:
+                     n_spillover: int, rng: np.random.Generator) -> list[int]:
     rule_name = _spillover_rule(cfg)
     # Read M from the CONFIG, not from len(m_counts).
     M: int = cfg["num_classes"]
@@ -734,9 +734,9 @@ def _warn_noise_placed_after(cfg: dict[str, Any], targets: Mapping[Any, list[Any
 # ---------------------------------------------------------------------------
 
 def _run_allocation_pipeline(cluster_labels, coords, cfg, rules, cluster_ids,
-                              cluster_sizes, m_counts, rng, warn: bool = True,
-                              placed: dict[str, list[dict[str, Any]]] | None = None,
-                              follows: Sequence[_Follow] = ()) -> np.ndarray:
+                             cluster_sizes, m_counts, rng, warn: bool = True,
+                             placed: dict[str, list[dict[str, Any]]] | None = None,
+                             follows: Sequence[_Follow] = ()) -> np.ndarray:
     # `warn` is False for target_metric probes: a probe's labeling is not the one
     # delivered, so its [CLM-305] could report an entry that the delivered alpha
     # does apply. `placed` is filled for the delivered one only, for the report.
@@ -775,7 +775,7 @@ def _run_allocation_pipeline(cluster_labels, coords, cfg, rules, cluster_ids,
         targets = {k: sorted(label for label, count in per_label.items() if count > 0)
                    for k, per_label in demand.items()}
         extra, favors_overrides, entries = _competing_demand(cfg, remaining_capacity, m_counts,
-                                                              used_per_label, warn=warn)
+                                                             used_per_label, warn=warn)
         if warn and any(e.get("favors", default("clm_label.competing_noise.favors"))
                         in _PLACED_BY_DISTANCE for e in noise):
             _warn_noise_placed_after(cfg, targets, entries)
@@ -877,14 +877,14 @@ class _ProbeStop(Exception):
 
 
 def _generate_for_alpha(cluster_labels, coords, cfg, alpha, rng, cluster_ids,
-                         cluster_sizes, m_counts) -> np.ndarray | InfeasibleAllocationError:
+                        cluster_sizes, m_counts) -> np.ndarray | InfeasibleAllocationError:
     """One probe evaluation. Returns, rather than raises, the error of an
     infeasible alpha, so the search can report which [CLM-15x] blocked it."""
     try:
         rules = build_rules(cfg, cluster_ids, recall_target_override=alpha)
         return _run_allocation_pipeline(cluster_labels, coords, cfg, rules,
-                                         cluster_ids, cluster_sizes, m_counts, rng,
-                                         warn=False)
+                                        cluster_ids, cluster_sizes, m_counts, rng,
+                                        warn=False)
     except InfeasibleAllocationError as exc:
         return exc
 
@@ -956,11 +956,11 @@ def _search_gaps_of_small_labels(achieved: Callable[[float], float | None],
 
 
 def solve_alpha_for_target_metric(cluster_labels: np.ndarray | pd.Series, coords: np.ndarray,
-                                   cfg: dict[str, Any], cluster_ids: list[int],
-                                   cluster_sizes: dict[int, int],
-                                   m_counts: np.ndarray, seed: int = 0,
-                                   report: dict[str, float] | None = None,
-                                   ceiling: float | None = None) -> float:
+                                  cfg: dict[str, Any], cluster_ids: list[int],
+                                  cluster_sizes: dict[int, int],
+                                  m_counts: np.ndarray, seed: int = 0,
+                                  report: dict[str, float] | None = None,
+                                  ceiling: float | None = None) -> float:
     """
     Finds alpha in [0, 1] (substituted as every rule's recall_target) such
     that the achieved global metric (clustering_mcc/clustering_ari between
@@ -991,7 +991,7 @@ def solve_alpha_for_target_metric(cluster_labels: np.ndarray | pd.Series, coords
         if alpha not in probed:
             rng = np.random.default_rng(probe_seed)
             labels = _generate_for_alpha(cluster_labels, coords, cfg, alpha, rng,
-                                          cluster_ids, cluster_sizes, m_counts)
+                                         cluster_ids, cluster_sizes, m_counts)
             if isinstance(labels, InfeasibleAllocationError):
                 blocked[alpha] = labels
                 probed[alpha] = None
@@ -1060,7 +1060,7 @@ def solve_alpha_for_target_metric(cluster_labels: np.ndarray | pd.Series, coords
             return float(m - target)
 
         # scipy takes the budget as a C int.
-        iters = min(iters, 2**31 - 1)
+        iters = min(iters, 2 ** 31 - 1)
         try:
             if bracket is not None:
                 brentq(residual, bracket[0], bracket[1], xtol=1e-12, maxiter=iters)
@@ -1155,7 +1155,7 @@ def _check_config(cfg: Any, warn: bool = True) -> None:
 def _drawn_seed() -> int:
     """One seed for a call given none: the counts, the target search and the
     placement then share it, as under a seed."""
-    return int(np.random.default_rng().integers(2**31))
+    return int(np.random.default_rng().integers(2 ** 31))
 
 
 # What `rng` takes (SPEC 7): whatever np.random.default_rng takes.
@@ -1175,36 +1175,41 @@ def _base_seed(rng: _RngLike) -> int:
                         "a numpy.random.Generator, a SeedSequence, or None.")
     if isinstance(rng, (int, np.integer)):
         return int(rng)
-    return int(np.random.default_rng(rng).integers(2**31))
+    return int(np.random.default_rng(rng).integers(2 ** 31))
 
 
-def _reject_deprecated[**P, T](
-    *,
-    max_positional: int,
-    positional_replacements: Mapping[int, str],
-    keyword_replacements: Mapping[str, str],
+def _reject_removed[**P, T](
+        *,
+        max_positional: int,
+        positional_replacements: Mapping[int, str],
+        keyword_replacements: Mapping[str, str],
 ) -> Callable[[Callable[P, T]], Callable[P, T]]:
-    """Raises TypeError naming the replacement when a deprecated parameter is passed."""
+    """Raises TypeError naming the replacement when a removed parameter is passed."""
+
     def decorate(func: Callable[P, T]) -> Callable[P, T]:
         @functools.wraps(func)
         def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
             for name, replacement in keyword_replacements.items():
                 if name in kwargs:
-                    raise TypeError(f"{func.__name__}: '{name}' is deprecated; use {replacement}.")
+                    raise TypeError(
+                        f"{func.__name__}: '{name}' was removed in 0.8.0; use {replacement}.")
             if len(args) > max_positional:
                 detail = positional_replacements.get(len(args))
                 if detail is not None:
                     raise TypeError(f"{func.__name__}: {detail}")
             return func(*args, **kwargs)
+
         return wrapper
+
     return decorate
 
 
-@_reject_deprecated(
+@_reject_removed(
     max_positional=3,
     positional_replacements={
-        4: "positional 'seed' is deprecated; use 'rng' instead (e.g. rng=42).",
-        5: "positional 'seed' and 'report' are deprecated; use 'rng=' and 'report=' instead.",
+        4: "positional 'seed' was removed in 0.8.0; use 'rng' instead (e.g. rng=42).",
+        5: ("positional 'seed' was removed in 0.8.0 and 'report' is keyword-only; "
+            "use 'rng=' and 'report=' instead."),
     },
     keyword_replacements={
         "seed": "'rng' instead (e.g. rng=42)",
@@ -1258,7 +1263,7 @@ def generate_clm_labels(cluster_labels: np.ndarray | pd.Series | Sequence[int],
     Raises
     ------
     TypeError
-        If ``rng`` is invalid (such as a ``bool``) or if deprecated ``seed`` or
+        If ``rng`` is invalid (such as a ``bool``) or if the removed ``seed`` or
         extra positional arguments are supplied (use ``rng=`` and ``report=``).
     MissingConfigKey
         A ``KeyError`` subclass carrying ``[CLM-2xx]`` when a required key in
@@ -1282,15 +1287,18 @@ def generate_clm_labels(cluster_labels: np.ndarray | pd.Series | Sequence[int],
         cfg = {**cfg, "num_classes": int(cfg["num_classes"])}
     M = cfg["num_classes"]
 
-    _validate_dataset_input(cluster_labels, coords, N)   # [CLM-133]
+    _validate_dataset_input(cluster_labels, coords, N)  # [CLM-133]
     if not isinstance(cluster_labels, pd.Series):
-        cluster_labels = np.asanyarray(cluster_labels)   # a list or tuple; an array as is
-    coords = _ensure_coords(cfg, coords, N)   # [CLM-125] placement needs geometry
-    cluster_ids = sorted(np.unique(cluster_labels).tolist())
-    cluster_sizes = {k: int(np.sum(cluster_labels == k)) for k in cluster_ids}
-    K = len(cluster_ids)
+        cluster_labels = np.asanyarray(cluster_labels)  # a list or tuple; an array as is
+    coords = _ensure_coords(cfg, coords, N)  # [CLM-125] placement needs geometry
+    # One sorting pass counts every cluster, and [CLM-127] is raised before any
+    # per-cluster work: a file of many tiny clusters cost one scan per cluster.
+    unique_ids, unique_counts = np.unique(np.asarray(cluster_labels), return_counts=True)
+    K = len(unique_ids)
     if K > MAX_CARDINALITY:
         raise clm_error(127, K=K, max_val=MAX_CARDINALITY)
+    cluster_sizes = dict(zip(unique_ids.tolist(), unique_counts.tolist(), strict=True))
+    cluster_ids = sorted(cluster_sizes)
     if cfg["matching_mode"] == "perfect" and M != K:
         raise clm_error(102, M=M, K=K)
 
@@ -1316,7 +1324,7 @@ def generate_clm_labels(cluster_labels: np.ndarray | pd.Series | Sequence[int],
     # These run before the target-metric solver: a config error must surface as
     # itself, not as a solved score computed over an invalid labeling.
     _check_matching_cfg(cfg, cluster_ids)
-    follows = _followed_features(cfg, coords)   # [CLM-125] a feature this dataset lacks
+    follows = _followed_features(cfg, coords)  # [CLM-125] a feature this dataset lacks
     mover = _count_mover(cfg)
 
     # Resolve once and gate every branch on validity. `"target_metric" in cfg`
@@ -1340,8 +1348,8 @@ def generate_clm_labels(cluster_labels: np.ndarray | pd.Series | Sequence[int],
             if mover is None:
                 ceiling = _SIZE_CEILINGS[tm["type"]](list(cluster_sizes.values()), m_counts)
             alpha = solve_alpha_for_target_metric(cluster_labels, coords, cfg, cluster_ids,
-                                                   cluster_sizes, m_counts, seed=seed,
-                                                   report=searched, ceiling=ceiling)
+                                                  cluster_sizes, m_counts, seed=seed,
+                                                  report=searched, ceiling=ceiling)
         rules = build_rules(cfg, cluster_ids, recall_target_override=alpha)
     else:
         rules = build_rules(cfg, cluster_ids)
@@ -1353,8 +1361,8 @@ def generate_clm_labels(cluster_labels: np.ndarray | pd.Series | Sequence[int],
     alloc_rng = np.random.default_rng(seed)
     placed: dict[str, list[dict[str, Any]]] = {}
     out = _run_allocation_pipeline(cluster_labels, coords, cfg, rules, cluster_ids,
-                                    cluster_sizes, m_counts, alloc_rng, placed=placed,
-                                    follows=follows)
+                                   cluster_sizes, m_counts, alloc_rng, placed=placed,
+                                   follows=follows)
     if report is not None:
         report.update(placed)
 

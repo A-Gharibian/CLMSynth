@@ -27,8 +27,7 @@ log: logging.Logger = logging.getLogger(__name__)
 
 # Seconds one network operation of a download may wait: connecting, or one read.
 CLUSTBENCH_TIMEOUT = 30
-# Seconds a whole file may take: a host that sends a few bytes within every
-# CLUSTBENCH_TIMEOUT would otherwise hold a run without end.
+# Seconds for the body only, not headers.
 CLUSTBENCH_DEADLINE = 600
 # About 3.5 times the largest v1.1.0 file, mnist/fashion.data.gz (36.7 MiB, about
 # 148 MiB unpacked).
@@ -162,9 +161,9 @@ def _timed_out(error: BaseException) -> bool:
 def _loadtxt_url(url: str, **loadtxt_kwargs) -> np.ndarray:
     """
     Fetches a gzipped text array over HTTP(S), then parses it. Each network
-    operation waits at most CLUSTBENCH_TIMEOUT and the whole file
-    CLUSTBENCH_DEADLINE; the file and what it unpacks to are capped by
-    CLUSTBENCH_MAX_DOWNLOAD and CLUSTBENCH_MAX_UNPACKED.
+    operation waits at most CLUSTBENCH_TIMEOUT and the body CLUSTBENCH_DEADLINE;
+    the file and what it unpacks to are capped by CLUSTBENCH_MAX_DOWNLOAD and
+    CLUSTBENCH_MAX_UNPACKED.
 
     `base_url` reaches here from the config, and a config is a shareable
     artifact (see SECURITY.md), so a `file://` or `data:` URL would turn a

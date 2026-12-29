@@ -1465,8 +1465,10 @@ def every_labeling(sizes, M):
 
 @pytest.mark.parametrize(
     "sizes,M",
-    [((3, 2, 1), 3), ((2, 2, 2), 2), ((2, 2, 2), 3), ((4, 2), 3), ((2, 2, 1, 1), 2),
-     ((2, 2, 1, 1), 3)],
+    [pytest.param((3, 2, 1), 3, marks=pytest.mark.slow), ((2, 2, 2), 2),
+     pytest.param((2, 2, 2), 3, marks=pytest.mark.slow),
+     pytest.param((4, 2), 3, marks=pytest.mark.slow), ((2, 2, 1, 1), 2),
+     pytest.param((2, 2, 1, 1), 3, marks=pytest.mark.slow)],
 )
 def test_rk_ceiling_is_the_highest_mcc_any_labeling_with_the_counts_scores(sizes, M):
     """The size ceiling the engine reports is MetricCeilings.rk_ceiling.
@@ -1824,6 +1826,7 @@ def test_incompatible_mode_combinations_are_rejected(cfg, tag):
 # tested on its own.
 
 
+@pytest.mark.slow
 def test_the_pair_ari_curve_is_sklearns_ari():
     """The pair ARI of the single-dominant construction over the label size
     m = 1..n_k (all of l* inside k*). Every point of it equals sklearn's

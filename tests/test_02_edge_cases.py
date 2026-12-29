@@ -1377,7 +1377,7 @@ def test_valueless_assignment_matrix_with_a_target_is_a_missing_key():
 
 
 # ---------------------------------------------------------------------------
-# SPEC 7 rng contract and deprecated seed / noise errors
+# SPEC 7 rng contract and removed seed / noise errors
 # ---------------------------------------------------------------------------
 
 
@@ -1401,30 +1401,35 @@ def test_public_label_signatures_expose_keyword_only_rng_and_report():
     assert add_params["rng"].kind is inspect.Parameter.KEYWORD_ONLY
 
 
-def test_deprecated_seed_and_noise_arguments_raise_explicit_type_errors():
+def test_removed_seed_and_noise_arguments_raise_explicit_type_errors():
     cfg = two_labels()
     call_engine: Any = generate_clm_labels
     call_additional: Any = generate_additional_labels
 
-    with pytest.raises(TypeError, match=r"generate_clm_labels: 'seed' is deprecated; use 'rng'"):
+    seed_kw = r"generate_clm_labels: 'seed' was removed in 0\.8\.0; use 'rng'"
+    with pytest.raises(TypeError, match=seed_kw):
         call_engine(TWO, TWO_COORDS, cfg, seed=42)
-    with pytest.raises(TypeError, match=r"generate_clm_labels: 'seed' is deprecated; use 'rng'"):
+    with pytest.raises(TypeError, match=seed_kw):
         call_engine(TWO, TWO_COORDS, cfg, seed=None)
-    with pytest.raises(TypeError, match=r"generate_clm_labels: 'seed' is deprecated; use 'rng'"):
+    with pytest.raises(TypeError, match=seed_kw):
         call_engine(TWO, TWO_COORDS, cfg, seed=42, rng=42)
-    with pytest.raises(TypeError, match=r"positional 'seed' is deprecated; use 'rng'"):
+    with pytest.raises(TypeError, match=r"positional 'seed' was removed in 0\.8\.0; use 'rng'"):
         call_engine(TWO, TWO_COORDS, cfg, 42)
-    with pytest.raises(TypeError, match=r"positional 'seed' and 'report' are deprecated; use 'rng=' and 'report='"):
+    with pytest.raises(TypeError, match=r"positional 'seed' was removed in 0\.8\.0 and 'report' "
+                                        r"is keyword-only; use 'rng=' and 'report='"):
         call_engine(TWO, TWO_COORDS, cfg, 42, {})
 
     ctx = _sample_context()
-    with pytest.raises(TypeError, match=r"generate_additional_labels: 'seed' is deprecated; use 'rng'"):
+    with pytest.raises(TypeError, match=r"generate_additional_labels: 'seed' was removed in "
+                                        r"0\.8\.0; use 'rng'"):
         call_additional(ctx, clm_config=cfg, seed=42)
-    with pytest.raises(TypeError, match=r"generate_additional_labels: 'noise' is deprecated; use 'clm_config'"):
+    with pytest.raises(TypeError, match=r"generate_additional_labels: 'noise' was removed in "
+                                        r"0\.8\.0; use 'clm_config'"):
         call_additional(ctx, clm_config=cfg, noise=0.2)
-    with pytest.raises(TypeError, match=r"positional 'noise' is deprecated; use 'clm_config'"):
+    with pytest.raises(TypeError, match=r"positional 'noise' was removed in 0\.8\.0; use 'clm_config'"):
         call_additional(ctx, 1, "labels0", cfg, 0.2)
-    with pytest.raises(TypeError, match=r"positional 'noise' and 'seed' are deprecated; use 'clm_config' and 'rng'"):
+    with pytest.raises(TypeError, match=r"positional 'noise' and 'seed' were removed in 0\.8\.0; "
+                                        r"use 'clm_config' and 'rng'"):
         call_additional(ctx, 1, "labels0", cfg, 0.2, 42)
 
 

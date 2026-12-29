@@ -53,6 +53,7 @@ except ImportError as e:
 
 REPO = Path(__file__).resolve().parents[1]
 
+
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     # A misspelled flag is refused, not taken for an OUT_DIR to write into.
     parser = argparse.ArgumentParser(description="Regenerate the troubleshooting catalog.")
@@ -70,9 +71,9 @@ ARGS = (
     else argparse.Namespace(out_dir=REPO / "docs" / "troubleshooting_catalog", threaded=False)
 )
 OUT = ARGS.out_dir.resolve()
-BUILD = OUT.with_name(f".{OUT.name}.new")   # built here, then swapped into OUT
-DATA_REL = "_data"            # byoc inputs, relative to the catalog root
-SCRATCH_REL = "_scratch"      # per-case run output, folder deleted at the end
+BUILD = OUT.with_name(f".{OUT.name}.new")  # built here, then swapped into OUT
+DATA_REL = "_data"  # byoc inputs, relative to the catalog root
+SCRATCH_REL = "_scratch"  # per-case run output, folder deleted at the end
 DATA = BUILD / DATA_REL
 SCRATCH = BUILD / SCRATCH_REL
 
@@ -82,6 +83,7 @@ TABLES = {
     "2xx": "KeyError_2xx",
     "3xx": "Warnings_3xx",
 }
+
 
 def _check_out_dir() -> None:
     """Refuse an OUT_DIR that is a file, or a folder holding no catalog."""
@@ -319,7 +321,7 @@ CASES = [
     # run in itself until spatial placement is asked for on top of it.
     ("1xx", 125, "spatial placement requested over a dataset with no features",
      lambda: labels_only(centroid_dependence={"enabled": True, "profile": "linear",
-                                               "favors": "core"})),
+                                              "favors": "core"})),
     ("1xx", 126, "num_classes outside [1, 64]",
      lambda: c(num_classes=100, proportions=None, balance="balanced")),
     ("1xx", 127, "dataset cluster count K > 64 (byoc, 65 clusters)",
@@ -444,7 +446,7 @@ CASES = [
     # visible.
     ("3xx", 310, "delivered pair mcc outside tolerance",
      lambda: single(target_metric={"type": "mcc", "value": 0.6, "scope": "pair",
-                                    "tolerance": 0.0})),
+                                   "tolerance": 0.0})),
     # base()'s centroid_dependence is on. The dataset has no features, so in any
     # other mode this config is refused with [CLM-125].
     ("3xx", 311, "centroid_dependence under random",
@@ -452,7 +454,6 @@ CASES = [
     ("3xx", 312, "concentrated_labels without spillover_rule concentrated",
      lambda: c(concentrated_labels=[1])),
 ]
-
 
 # Exit code the shipped logs record for each table. A 1xx refuses the config (2),
 # also when it skips the only dataset. 3 is a run whose only dataset was written
@@ -553,7 +554,7 @@ def judge_case(case):
     want = expected_exit(table, code)
     try:
         hit, rc, _log = run_case(table, code, desc, builder, expect)
-    except Exception as exc:                     # broad by design: reporting
+    except Exception as exc:  # broad by design: reporting
         return (table, code, "BUILD-ERROR", f"{type(exc).__name__}: {exc}",
                 f"- (expected {want})")
     note = f"matched {expect!r}" if hit else f"EXPECTED {expect!r} NOT FOUND"
@@ -563,7 +564,7 @@ def judge_case(case):
         status = "ok"
     else:
         status = "BAD-EXIT"
-    return (table, code, status, note, f"{rc} (expected {want})")
+    return table, code, status, note, f"{rc} (expected {want})"
 
 
 def main(threaded=False):

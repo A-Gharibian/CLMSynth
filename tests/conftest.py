@@ -15,6 +15,21 @@ import clmsynth
 from clmsynth._input_sources import clustbench_source, dataset_cache
 
 
+def pytest_addoption(parser):
+    """`pytest --fast` skips the tests marked slow; a plain `pytest` runs them all."""
+    parser.addoption("--fast", action="store_true", default=False,
+                     help="skip tests marked slow: child Python processes and heavy computations")
+
+
+def pytest_collection_modifyitems(config, items):
+    if not config.getoption("--fast"):
+        return
+    skip = pytest.mark.skip(reason="slow; run without --fast")
+    for item in items:
+        if "slow" in item.keywords:
+            item.add_marker(skip)
+
+
 @pytest.fixture
 def cache_dir(tmp_path, monkeypatch):
     """This test's dataset cache folder, named by CLMSYNTH_CACHE_DIR."""

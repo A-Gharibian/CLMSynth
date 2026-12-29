@@ -11,7 +11,7 @@ dependencies:
   - scipy>=1.16.0
   - scikit-learn>=1.7.0
   - matplotlib-base>=3.11.0  # optional: plots
-  - pyyaml>=6.0.1   # optional: config files other than .json
+  - pyyaml>=6.0.2   # optional: config files other than .json
   # Optional, feature-specific:
   # - pip:
   #     - git+https://github.com/CN-TU/mdcgenpy # data_source: "mdcgen"

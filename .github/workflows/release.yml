@@ -11,6 +11,10 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false          # never abandon an upload half-done
 
+# Versions follow PEP 440 in its canonical (normalized) form: a final release is X.Y.Z,
+# a release candidate X.Y.ZrcN, and the tag is v + the version (v0.8.0, v0.8.0rc3).
+# The canonical form is what the built files and PyPI carry, so tag, metadata and
+# index agree; another spelling of the same version (0.8.0-rc.3) is refused.
 # Where a final release (X.Y.Z) is uploaded: testpypi, pypi or none. Where a
 # release candidate (X.Y.ZrcN) is uploaded: testpypi or none. none builds and
 # verifies the tag only, its dist kept as this run's artifact.
@@ -43,7 +47,7 @@ jobs:
           cache: pip
 
       - name: Install PyYAML
-        run: pip install "PyYAML>=6.0.1"
+        run: pip install "PyYAML>=6.0.2"
 
       - name: Tag and metadata agree
         run: |
@@ -67,13 +71,13 @@ jobs:
                exit 1 ;;
           esac
           VERSION=$(python -c "import pathlib, tomllib; print(tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version'])")
-          SHAPE=$(python -c "import re, sys; v = sys.argv[1]; print('rc' if re.fullmatch(r'[0-9]+(\.[0-9]+)*rc[0-9]+', v) else 'final' if re.fullmatch(r'[0-9]+(\.[0-9]+)*', v) else 'none')" "$VERSION")
+          SHAPE=$(python -c "import re, sys; v = sys.argv[1]; n = r'(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))*'; print('rc' if re.fullmatch(n + r'rc(0|[1-9][0-9]*)', v) else 'final' if re.fullmatch(n, v) else 'none')" "$VERSION")
           case "$SHAPE" in
             rc)    TARGET=$RC_RELEASE_INDEX
                    echo "$VERSION is a release candidate -> $TARGET (RC_RELEASE_INDEX)" ;;
             final) TARGET=$FINAL_RELEASE_INDEX
                    echo "$VERSION is a final release -> $TARGET (FINAL_RELEASE_INDEX)" ;;
-            *)     echo "::error::$VERSION is neither a release candidate (X.Y.ZrcN) nor a final release (X.Y.Z). Only vX.Y.ZrcN and vX.Y.Z publish; nothing was uploaded."
+            *)     echo "::error::$VERSION is neither a release candidate (X.Y.ZrcN) nor a final release (X.Y.Z) in canonical PEP 440 form (0.8.0-rc.3 is written 0.8.0rc3). Nothing was uploaded."
                    exit 1 ;;
           esac
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"

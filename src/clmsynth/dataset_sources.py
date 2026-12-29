@@ -78,7 +78,7 @@ FABRICATED_CONFIGS: Final[Mapping[str, Mapping[str, Any]]] = {
         "config_dict": {
             "feature_generators": {
                 "categorical_features": {"enable": True,
-                                          "labels": ["Class_0", "Class_1", "Class_2", "Class_3"]}
+                                         "labels": ["Class_0", "Class_1", "Class_2", "Class_3"]}
             },
             "ground_truths": {
                 "class_clustering": {"enforce_perfect_separation": True, "target_label": "Cohort_Class"}
@@ -93,8 +93,8 @@ FABRICATED_CONFIGS: Final[Mapping[str, Mapping[str, Any]]] = {
         "config_dict": {
             "feature_generators": {
                 "categorical_features": {"enable": True,
-                                          "labels": ["Class_0", "Class_1", "Class_2", "Class_3"],
-                                          "labels_only": True}
+                                         "labels": ["Class_0", "Class_1", "Class_2", "Class_3"],
+                                         "labels_only": True}
             },
             "ground_truths": {"class_clustering": {"target_label": "Cohort_Class"}},
         },
@@ -185,7 +185,7 @@ _FABRICATED: Final[Source] = Source(
     metadata={
         "fabricated": {
             "description": "Offline fallback using engineered features + perfect-separation "
-                            "labels. No network, no mdcgenpy.",
+                           "labels. No network, no mdcgenpy.",
             "examples": "baseline_2class, baseline_4class"
         },
     },
@@ -243,7 +243,7 @@ def get_datasets_for_battery(source: str, battery: str,
     if battery not in batteries:
         return []
     all_names = batteries[battery]
-    if not all_names:                       # dynamic source (byoc): trust the config's list
+    if not all_names:  # dynamic source (byoc): trust the config's list
         return [] if datasets_cfg == "all" else list(datasets_cfg)
     if datasets_cfg == "all":
         return list(all_names)

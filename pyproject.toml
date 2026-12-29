@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "clmsynth"
-version = "0.8.0rc2"
+version = "0.8.0rc3"
 description = "Generates datasets with predefined cluster-label agreement for method and metric benchmarks."
 readme = "README.md"
 requires-python = ">=3.13"
@@ -27,10 +27,13 @@ keywords = [
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Programming Language :: Python :: 3.15",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Typing :: Typed",
 ]
 dependencies = [
     "numpy>=2.3.0",
@@ -41,7 +44,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # A config file other than .json is read and written with PyYAML.
-yaml = ["PyYAML>=6.0.1"]
+yaml = ["PyYAML>=6.0.2"]
 # The plots in png/. A single run draws them whenever matplotlib is installed.
 viz = ["matplotlib>=3.11.0"]
 dev = [
@@ -51,10 +54,10 @@ dev = [
     "mypy>=2.5.0",
     "bandit>=1.9.4",
 ]
-test = ["pytest>=9", "PyYAML>=6.0.1", "matplotlib>=3.11.0"]
+test = ["pytest>=9", "PyYAML>=6.0.2", "matplotlib>=3.11.0"]
 
 [dependency-groups]
-test = ["pytest>=9", "PyYAML>=6.0.1", "matplotlib>=3.11.0"]
+test = ["pytest>=9", "PyYAML>=6.0.2", "matplotlib>=3.11.0"]
 dev = [
     { include-group = "test" },
     "pandas-stubs>=3.1.2.261202",
@@ -93,6 +96,8 @@ norecursedirs = [
 ]
 # Fail on an unregistered mark rather than silently treating it as a no-op.
 addopts = "-ra --strict-markers --strict-config"
+# A test that takes more than about 2 s: a child Python process or a heavy computation.
+markers = ["slow: skipped by `pytest --fast` (child Python processes, heavy computations)"]
 log_level = "INFO"
 xfail_strict = true
 filterwarnings = ["error"]

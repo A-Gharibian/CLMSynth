@@ -143,7 +143,7 @@ def _single_match(cfg: dict[str, Any]) -> dict[str, Any]:
 
 
 def build_rules(cfg: dict[str, Any], cluster_ids: list[int],
-                 recall_target_override: float | None = None) -> list[Rule]:
+                recall_target_override: float | None = None) -> list[Rule]:
     """Normalizes the matching mode into a validated list of `Rule` records.
 
     `recall_target_override` replaces every rule's recall with one global
@@ -190,7 +190,7 @@ def _rules(cfg: dict[str, Any], cluster_ids: list[int] | None,
         _check_list_of_mappings(matrix, "assignment_matrix", "row",
                                 "{clusters: [0], label: 0, recall_target: 0.8}")
         rules = []
-        named: dict[tuple[Any, Any], int] = {}   # (label, cluster) -> the row naming it
+        named: dict[tuple[Any, Any], int] = {}  # (label, cluster) -> the row naming it
         for i, row in enumerate(matrix):
             where = f"assignment_matrix row {i}"
             for key in ("clusters", "label"):
@@ -404,13 +404,13 @@ def _validate_spillover_cfg(cfg: dict[str, Any]) -> None:
         return
     given = cfg.get("concentrated_labels")
     if given is None:
-        return                      # documented default: the single largest label
+        return  # documented default: the single largest label
 
     M = cfg["num_classes"]
     valid = isinstance(given, (list, tuple)) and len(given) > 0
     if valid:
         for v in given:
-            try:                    # accept 2 and 2.0, reject 1.5, True, "2", None, inf
+            try:  # accept 2 and 2.0, reject 1.5, True, "2", None, inf
                 is_int = not isinstance(v, (bool, np.bool_)) and v == int(v)
             except (TypeError, ValueError, OverflowError):
                 is_int = False
@@ -571,7 +571,7 @@ def _validate_skew_cfg(cfg: dict[str, Any]) -> None:
     M = cfg["num_classes"]
     params = cfg.get("skew_params")
     if params is None:
-        params = {}                      # bare `skew_params:` key: take the defaults
+        params = {}  # bare `skew_params:` key: take the defaults
     if not isinstance(params, dict):
         raise clm_error(131, hi=M - 1,
                         problem=f"expected a mapping of parameters, got {params!r}")

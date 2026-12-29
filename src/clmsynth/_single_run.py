@@ -150,6 +150,7 @@ def _summary_txt(friendly: str, context: DatasetContext, generator: LabelGenerat
             out += [f"    {line}" for line in _target_lines(report)]
     return "\n".join(out) + "\n"
 
+
 def _is_plain_name(name) -> bool:
     """Return whether `name` can be used as a single path component.
 
@@ -299,7 +300,8 @@ def _one_job_per_file(jobs: list[tuple[Any, Any]]) -> list[tuple[Any, Any]]:
     return list(kept.values())
 
 
-def _resolve_jobs(source: str, batteries: list[str], datasets_cfg, fetch_kwargs: dict[str, Any]) -> list[tuple[Any, Any]]:
+def _resolve_jobs(source: str, batteries: list[str], datasets_cfg,
+                  fetch_kwargs: dict[str, Any]) -> list[tuple[Any, Any]]:
     """(battery, dataset) pairs to run."""
     if any(is_heavy(source, b) for b in batteries):
         log.warning(f"Selection includes a heavy '{source}' battery: expect long fetch/generation times.")
@@ -515,7 +517,7 @@ def _resolve_seed(block: Mapping[str, Any], name: str) -> tuple[int, str]:
         return 42, "default; the key is absent"
     seed = block["seed"]
     if seed is None:
-        seed = int(np.random.default_rng().integers(2**31))
+        seed = int(np.random.default_rng().integers(2 ** 31))
         log.warning(f"'{name}' has no value: using the randomly drawn seed {seed}. "
                     f"Set '{name}: {seed}' to reproduce this run.")
         return seed, "drawn at random; the key has no value"
@@ -628,7 +630,7 @@ def _network_path_problems(config: Mapping[str, Any], source: str) -> list[str]:
         return []
     global_settings = config.get("global_settings")
     if not isinstance(global_settings, Mapping):
-        global_settings = {}   # absent, or refused as not a mapping
+        global_settings = {}  # absent, or refused as not a mapping
     paths = [(path, global_settings.get(path.partition(".")[2]))
              for path, s in SETTINGS.items()
              if s.kind == "path" and path.startswith("global_settings.")]
@@ -766,12 +768,12 @@ def _run_datasets(source: str, config: Mapping[str, Mapping[str, Any]], csv_dir:
         return 0
     batteries_cfg, datasets_cfg = source_config["batteries"], source_config["datasets"]
     batteries = resolve_selection(source, batteries_cfg)
-    seed_lines = []   # recorded in every dataset's summary txt
+    seed_lines = []  # recorded in every dataset's summary txt
     if source in SEEDED_SOURCES:
         fetch_seed, fetch_how = _resolve_seed(source_config, f"{source}_suite.seed")
         seed_lines.append(f"{source}_suite.seed = {fetch_seed} ({fetch_how})")
     else:
-        fetch_seed = 42   # passed to the fetcher, never read: nothing to draw or report
+        fetch_seed = 42  # passed to the fetcher, never read: nothing to draw or report
 
     # Every other key is forwarded straight to the fetcher as extra kwargs
     # (e.g. mdcgen's `compactness_factor`/`outliers`, fabricated_data's `n_samples`,
@@ -890,7 +892,7 @@ def run_single(config_path: str, render_plots: bool = True, keep_failed: bool = 
         return 1
     global_settings = config.get("global_settings")
     if not isinstance(global_settings, Mapping):
-        global_settings = {}   # absent, or refused below as not a mapping
+        global_settings = {}  # absent, or refused below as not a mapping
     # An empty setting is absent.
     raw_source = global_settings.get("data_source")
     data_source = str(default("global_settings.data_source") if raw_source is None

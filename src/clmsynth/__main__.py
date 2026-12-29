@@ -8,6 +8,7 @@ import logging
 import sys
 from pathlib import Path
 
+from . import __version__
 from ._input_sources import ENV_VAR, NOT_CACHED
 from ._utils.cli_logging import configure_cli_logging
 from ._utils.compat import import_failure, is_installed, not_installed_message
@@ -17,7 +18,7 @@ log: logging.Logger = logging.getLogger(__name__)
 
 def _parse_args(argv: list[str]) -> argparse.Namespace:
     """Config paths, plus --jobs, --viz or --no-viz, --cache or --no-cache,
-    --keep-failed and --allow-network-paths."""
+    --keep-failed, --allow-network-paths and --version."""
     parser = argparse.ArgumentParser(
         prog="clmsynth",
         description="Generate CLM-labeled datasets from configuration files.")
@@ -54,6 +55,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
                              "byoc_suite.input_dir name a network share "
                              "(\\\\server\\share). Opening one signs Windows in to that "
                              "server as you; without this flag such a config exits 2.")
+    parser.add_argument("--version", action="version", version=f"clmsynth {__version__}")
     args = parser.parse_args(argv)
     if args.jobs < 1:
         parser.error("--jobs must be 1 or more")

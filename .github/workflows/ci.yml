@@ -54,6 +54,42 @@ jobs:
         run: pytest -q
 
   # --------------------------------------------------------------------------
+  # Python 3.12 is unsupported (requires-python >=3.13, SPEC 0) but still tested,
+  # installed the way the README's manual route does: the dependencies first, so
+  # pip picks releases that support 3.12, then the package without its Python
+  # check. A failure here is reported and never blocks a merge or a release.
+  # --------------------------------------------------------------------------
+  py312-unsupported:
+    name: Tests (Python 3.12, unsupported, manual install)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install the dependencies, then the package without its Python check
+        run: |
+          pip install "numpy>=2.3.0" "pandas>=2.3" "scipy>=1.16.0" "scikit-learn>=1.7.0" \
+                      "PyYAML>=6.0.2" "matplotlib>=3.11.0" "pytest>=9"
+          pip install --no-deps --ignore-requires-python -e .
+
+      - name: Package imports and reports its version
+        run: python -c "import clmsynth; print('clmsynth', clmsynth.__version__)"
+
+      - name: Run the test suite
+        run: pytest -q
+
+  # --------------------------------------------------------------------------
   # The suite at the oldest versions pyproject.toml accepts. The matrix above
   # always installs the newest, so it never tests the floors.
   # --------------------------------------------------------------------------
@@ -154,7 +190,7 @@ jobs:
           cache: pip
 
       - name: Install the build tools
-        run: pip install build twine "PyYAML>=6.0.1"
+        run: pip install build twine "PyYAML>=6.0.2"
 
       - name: Build the sdist and wheel
         run: python -m build

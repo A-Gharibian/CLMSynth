@@ -80,8 +80,9 @@ def _run_config(config: str, flags: list[str], env: dict[str, str]) -> tuple[int
     """One config as its own clmsynth process: its exit status and its output."""
     try:
         # After "--", a config whose name starts with a dash is still a path. A byte
-        # outside the batch's encoding is shown escaped.
-        proc = subprocess.run([sys.executable, "-m", "clmsynth", *flags, "--", config],
+        # outside the batch's encoding is shown escaped. -P: a clmsynth.py or clmsynth/
+        # in the working folder is not imported in place of the installed package.
+        proc = subprocess.run([sys.executable, "-P", "-m", "clmsynth", *flags, "--", config],
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                               errors="backslashreplace", env=env, check=False)
     except Exception as e:

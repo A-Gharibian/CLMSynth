@@ -60,6 +60,7 @@ def _config_path(out: str, fmt: str) -> str:
         out = out[:-len(suffix)]
     return f"{out}.{fmt}"
 
+
 # --------------------------------------------------------------------------- #
 # Input helpers: each explains, shows a [default], and re-asks on bad input.
 # --------------------------------------------------------------------------- #
@@ -291,7 +292,7 @@ def ask_from(key, **override):
     if q.kind == "bool":
         return ask_bool(prompt, default, explain=explain)
     if q.kind == "choice":
-        assert q.choices is not None   # every "choice" question in questions.SCHEMA lists them
+        assert q.choices is not None  # every "choice" question in questions.SCHEMA lists them
         return ask_choice(prompt, q.choices, default, explain=explain)
     if q.kind == "int_list":
         return ask_ints(prompt, explain=explain, minv=override.get("minv", q.lo),
@@ -340,7 +341,7 @@ def _warn_if_paths_may_be_too_long(gs, source, suite) -> None:
     platforms, and on Windows with long-path support enabled."""
     try:
         total = _worst_case_path_len(gs, source, suite)
-    except Exception:                        # best-effort guidance, never blocks the wizard
+    except Exception:  # best-effort guidance, never blocks the wizard
         return
     if total > _MAX_PATH:
         print(f"\n  Note: the longest file this run could write is about {total} characters,\n"
@@ -423,6 +424,7 @@ def _registry_suite(source):
         print(f"    {i}) {b}{heavy}")
         if desc:
             print(f"         {desc}")
+
     def seed() -> dict[str, int]:
         # Asked only of a source whose data depend on it.
         return {"seed": ask_from("registry_suite.seed")} if SOURCES[source].seeded else {}
@@ -645,8 +647,8 @@ def _build_rules(omit_recall, M):
     print("\n  Custom rules: each rule sends a share of ONE label into chosen cluster(s).")
     n = ask_from("clm_label.assignment_matrix._count")
     rules = []
-    named: dict[tuple[Any, Any], int] = {}   # (label, cluster) -> the rule naming it
-    used: dict[int, Fraction] = {}           # label -> its recall targets so far
+    named: dict[tuple[Any, Any], int] = {}  # (label, cluster) -> the rule naming it
+    used: dict[int, Fraction] = {}  # label -> its recall targets so far
     for i in range(n):
         print(f"\n  Rule {i + 1}:")
         label = ask_from("clm_label.assignment_matrix.label", maxv=M - 1)
@@ -778,8 +780,9 @@ def _run() -> None:
         flags = [] if not is_installed("matplotlib") or ask_from("run.plots") else ["--no-viz"]
         # check=False, deliberately: the pipeline reports its own failures with a
         # coded message, and a CalledProcessError traceback on top of that would
-        # bury it.
-        result = subprocess.run([sys.executable, "-m", "clmsynth", *flags, "--", out],
+        # bury it. -P: a clmsynth.py or clmsynth/ in the working folder is not
+        # imported in place of the installed package.
+        result = subprocess.run([sys.executable, "-P", "-m", "clmsynth", *flags, "--", out],
                                 check=False)
         if result.returncode != 0:
             print(f"\n  The run exited with code {result.returncode}; see the messages above. "
