@@ -19,8 +19,8 @@ labels whose relationship to those clusters is characterized by a user-defined c
 
 ## Install
 
-Requires Python 3.13 or newer. Runs on Python 3.12 (tested).
-Does not run on Python 3.11 or older.
+Requires Python 3.13 or newer (PyPI). Tested on Python 3.12, which can be installed from
+source (not available from PyPI). Does not run on Python 3.11 or older.
 
 ```bash
 pip install "clmsynth[yaml,viz]"

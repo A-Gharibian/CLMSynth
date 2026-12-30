@@ -2831,7 +2831,7 @@ def test_batch_folder_refusals_exit_2(tmp_path, monkeypatch, caplog, kind, expec
 
     if kind == "output":
         (tmp_path / "a.json").write_text("{}", encoding="utf-8")
-        run_dir = tmp_path / "20261229_120000_Fabricated"
+        run_dir = tmp_path / "20261230_120000_Fabricated"
         run_dir.mkdir()
         make_subfolders(run_dir)
     elif kind == "mixed":
@@ -2901,10 +2901,10 @@ def test_a_stopped_batch_finishes_running_work_and_leaves_the_rest(monkeypatch, 
         # Set stop status directly: signal.signal() cannot run on the worker thread.
         holders[0].status = 143
         out = (
-            "2026-12-29 12:00:00,000 - INFO - Run 20261229_120000_Fabricated"
+            "2026-12-30 12:00:00,000 - INFO - Run 20261230_120000_Fabricated"
             " from config 'a.json'.\n"
-            "2026-12-29 12:00:00,050 - INFO - The failed run's folder"
-            " 'OUT/20261229_120000_Fabricated' was removed."
+            "2026-12-30 12:00:00,050 - INFO - The failed run's folder"
+            " 'OUT/20261230_120000_Fabricated' was removed."
             " Run with --keep-failed to keep its config and log.\n"
         )
         return 2, out
@@ -2919,7 +2919,7 @@ def test_a_stopped_batch_finishes_running_work_and_leaves_the_rest(monkeypatch, 
     assert status == 143
     assert [cfg for cfg, _ in started] == ["a.json"]
     assert "--allow-network-paths" in started[0][1]
-    assert "a.json: exit 2, run 20261229_120000_Fabricated, folder removed" in caplog.text
+    assert "a.json: exit 2, run 20261230_120000_Fabricated, folder removed" in caplog.text
     assert "b.json: not started" in caplog.text and "c.json: not started" in caplog.text
     assert signal.getsignal(signal.SIGINT) == before_int
     assert signal.getsignal(signal.SIGTERM) == before_term

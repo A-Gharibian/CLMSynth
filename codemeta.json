@@ -66,7 +66,7 @@
   },
   "copyrightYear": 2026,
   "dateCreated": "2026-07-15",
-  "dateModified": "2026-12-29",
+  "dateModified": "2026-12-30",
   "datePublished": "2026-07-31",
   "description": "Generates datasets with predefined cluster-label agreement for method and metric benchmarks.",
   "developmentStatus": "https://www.repostatus.org/#active",

@@ -125,7 +125,7 @@ The user shall provide, through a configuration file, a required set of settings
 \texttt{target\_metric.scope} & \texttt{"global"} (default) or \texttt{"pair"}. \texttt{pair} requires \texttt{type: mcc} and \texttt{matching\_mode: single}, solved in closed form within tolerance. \\
 % \texttt{target\_metric.strict} & Optional, a boolean, \texttt{true} or \texttt{false} unquoted (\vcode{141}). With \texttt{true} an absent \texttt{tolerance} is $0$, the exact value, and a delivered value outside \texttt{value}~$\pm$~\texttt{tolerance} is refused (\vcode{154}). \\
 \texttt{competing\_noise} & \texttt{matching\_mode} $\in$ \{\texttt{single}, \texttt{custom}\}; each entry: \texttt{cluster} exists, \texttt{label}$\in 0..M{-}1$, \texttt{share}$\in[0,1]$, \texttt{favors}$\in$\{\texttt{core},\texttt{boundary},\texttt{random}\}; one entry per label and cluster (\vcode{142}), with a label that is not a target of that cluster (\vcode{144}). Needs \emph{unclaimed} (leftover) points to have any effect; placed after the cluster's target labels. \\
-\texttt{concentrated\_labels} & Under \texttt{spillover\_rule: concentrated} only: a \emph{list} of integer label ids, each $\in 0..M{-}1$ (\vcode{128}). A bare number is not a shorthand for a one-element list. By default, takes the single largest label. \\
+\texttt{concentrated\_labels} & Under \texttt{spillover\_rule: concentrated} only: a \emph{list} of integer label IDs, each $\in 0..M{-}1$ (\vcode{128}). A bare number is not a shorthand for a one-element list. By default, takes the single largest label. \\
 \newpage
 Optional:\\
 
@@ -212,8 +212,8 @@ per-row \texttt{recall\_target} & \texttt{target\_metric} is set & Overridden by
 \vcode{101} & \texttt{matching\_mode} is none of the four modes & Unrecognised mode string & Use \texttt{perfect}, \texttt{single}, \texttt{random}, or \texttt{custom}. \\
 \vcode{102} & \texttt{perfect} with $M\neq K$ & A bijection needs exactly one label per cluster & Set \texttt{num\_classes} to the true cluster count, or switch to \texttt{custom}. \\
 \vcode{103} & \texttt{single} with $M<2$ or $K<2$ & Single needs a target label \emph{and} at least one other, over $\geq2$ clusters & Raise \texttt{num\_classes}; use data with $\geq2$ clusters. \\
-\vcode{104} & \texttt{single\_match.label} / a row \texttt{label} / a \texttt{feature\_dependence} entry \texttt{label} not an integer in $0..M{-}1$ & The label id does not exist & Use a value in $0..$\texttt{num\_classes}$-1$. \\
-\vcode{105} & \texttt{single\_match.cluster} / a row \texttt{cluster} not among the data's ids & Typo, or an id the dataset does not hold (cluster ids are integers; a non-integer id is \vcode{141}) & Use an integer id from the data. \\
+\vcode{104} & \texttt{single\_match.label} / a row \texttt{label} / a \texttt{feature\_dependence} entry \texttt{label} not an integer in $0..M{-}1$ & The label ID does not exist & Use a value in $0..$\texttt{num\_classes}$-1$. \\
+\vcode{105} & \texttt{single\_match.cluster} / a row \texttt{cluster} not among the data's IDs & Typo, or an ID the dataset does not hold (cluster IDs are integers; a non-integer ID is \vcode{141}) & Use an integer ID from the data. \\
 \vcode{106} & explicit \texttt{proportions} do not sum to $1$ (tol.\ $10^{-6}$) & Not a probability distribution & Rescale so the entries sum to $1$. \\
 \vcode{107} & \texttt{skew\_rule} not in \{\texttt{geometric},\texttt{dominant\_minority},\texttt{dirichlet}\} & Unrecognised skew rule & Use one of the three, or give \texttt{proportions} directly. \\
 \vcode{108} & \texttt{split\_rule} not in \{\texttt{proportional\_to\_size},\texttt{equal}\} & Unrecognised split rule & Use one of the two. \\
@@ -221,16 +221,16 @@ per-row \texttt{recall\_target} & \texttt{target\_metric} is set & Overridden by
 \vcode{110} & \texttt{profile} not defined & Unrecognized placement profile. & Use one of the three. \\
 \hline
 \vcode{111} & \texttt{target\_metric} under \texttt{perfect}, or under \texttt{custom} with \texttt{num\_classes} $=1$ or one cluster & No free \texttt{recall\_target} to solve for; one class or one cluster leaves a single labeling, so every metric is fixed & Use \texttt{single}/\texttt{custom} with $M\geq2$ and $K\geq2$, or drop \texttt{target\_metric}. \\
-\vcode{112} & \texttt{target\_metric.type} not \texttt{mcc}/\texttt{ari} & Only these two metrics are solvable & Set \texttt{type: mcc} or \texttt{ari}. \\
+\vcode{112} & \texttt{target\_metric.type} not defined & Currently these two metrics are solvable: \texttt{mcc}/\texttt{ari} & Set \texttt{type: mcc} or \texttt{ari}. \\
 \vcode{113} & \texttt{target\_metric.value} outside $[-1,1]$ & MCC/ARI live in $[-1,1]$ & Choose a value in range. \\
-\vcode{114} & \texttt{target\_metric} under \texttt{random} & No cluster--label structure to dial & Use \texttt{single}/\texttt{custom}. \\
-\vcode{115} & \texttt{competing\_noise} under \texttt{random} & No aligned label to compete with & Use \texttt{single}/\texttt{custom}. \\
+\vcode{114} & \texttt{target\_metric} under \texttt{random} & No cluster--label to dial & Use \texttt{single}/\texttt{custom}. \\
+\vcode{115} & \texttt{competing\_noise} under \texttt{random} & No aligned label to compete & Use \texttt{single}/\texttt{custom}. \\
 \vcode{116} & \texttt{competing\_noise.favors} not \texttt{core}/\texttt{boundary}/\texttt{random} & Unrecognised placement side & Use one of the three. \\
 \vcode{117} & \texttt{competing\_noise.share} outside $[0,1]$ & Share is a fraction of leftover points & Choose \texttt{share} in $[0,1]$. \\
-\vcode{118} & \texttt{competing\_noise.label} outside $0..M{-}1$ & The competing label id does not exist & Use a valid label id. \\
-\vcode{119} & \texttt{competing\_noise.cluster} not among the data's ids & Typo, or an id the dataset does not hold (cluster ids are integers; a non-integer id is \vcode{141}) & Use an existing integer cluster id. \\
+\vcode{118} & \texttt{competing\_noise.label} outside $0..M{-}1$ & The competing label ID does not exist & Use a valid label ID. \\
+\vcode{119} & \texttt{competing\_noise}.cluster not in IDs & Typo, or an unknown ID in (a non-integer ID is \vcode{141}) & Use an existing cluster ID.\\
 \vcode{120} & \texttt{target\_metric}: every probed $\alpha\in[0,1]$ is infeasible & No recall level fits this dataset. A warning above it names the levels that code blocked. & Apply the fix of the quoted code.\\
-\vcode{121} & \texttt{proportions} length $\neq$ \texttt{num\_classes} & The surplus entries became label ids that \texttt{num\_classes} never declared, written into the dataset through \texttt{uniform}/\texttt{concentrated}. & Provide exactly \texttt{num\_classes} proportions. Not raised under \texttt{balance: balanced} (or absent), where \texttt{proportions} are ignored (\wcode{301}), nor under \texttt{perfect} (\wcode{302}). \\
+\vcode{121} & \texttt{proportions} length $\neq$ \texttt{num\_classes} & The surplus entries became label IDs that \texttt{num\_classes} never declared, written into the dataset through \texttt{uniform}/\texttt{concentrated}. & Provide exactly \texttt{num\_classes} proportions. Not raised under \texttt{balance: balanced} (or absent), where \texttt{proportions} are ignored (\wcode{301}), nor under \texttt{perfect} (\wcode{302}). \\
 \vcode{122} & \texttt{target\_metric.scope} not \texttt{pair}/\texttt{global} & Unrecognized scope string & Use \texttt{pair} or \texttt{global}. \\
 \vcode{123} & \texttt{scope: pair} with \texttt{type: ari} & Only the single-pair MCC has a closed-form inverse & Use \texttt{type: mcc}, or \texttt{scope: global}. \\
 \vcode{124}& \texttt{scope: pair} outside \texttt{single} mode & The pair is defined by \texttt{single\_match} & Use \texttt{matching\_mode: single}, or \texttt{scope: global}. \\
@@ -238,14 +238,14 @@ per-row \texttt{recall\_target} & \texttt{target\_metric} is set & Overridden by
 \vcode{126} & \texttt{num\_classes} not an integer, or outside $[1,64]$ & Not an integer & Use an unquoted integer in $[1,64]$. \\
 \vcode{127} & the dataset's cluster count $K > 64$ & Same backstop, applied to the data rather than the config & Regroup or subsample clusters to $K\leq64$. \\
 \vcode{128} & \texttt{concentrated\_labels} is not a list of integers in $0..M{-}1$ & A bare number is read as a \emph{range} (scattering the remainder over that many labels). & Give a list of existing label IDs, e.g. \texttt{[0]}. Checked before the \texttt{target\_metric} solver. \\
-\vcode{129} & \texttt{centroid\_dependence.favors} not \texttt{core}/\texttt{boundary} & Matched exactly and case-sensitively; any other value, including \texttt{Core} or a typo. & Use lowercase \texttt{core} or \texttt{boundary}. Only read when \texttt{enabled: true}. \\
+\vcode{129} & \texttt{centroid\_dependence} .favors not \texttt{core}/\texttt{boundary} & Matched exactly and case-sensitively; any other value, including \texttt{Core} or a typo. & Use lowercase \texttt{core} or \texttt{boundary}. Only read when \texttt{enabled: true}. \\
 \hline
 \vcode{130} & \texttt{scope: pair} combined with a spillover or noise setting that can place the target label outside its cluster & \texttt{uniform} spillover, \texttt{concentrated} onto $\ell^*$, and \texttt{competing\_noise} break the closed-form assumption that every point of $\ell^*$ lies in $k^*$ & Use \texttt{spillover\_rule: proportional\_to\_marginal}, keep \texttt{competing\_noise} off $\ell^*$, or use \texttt{scope: global}. \\
 \vcode{131} & \texttt{skew\_params} out of range for the chosen \texttt{skew\_rule} & Unchecked values could produce \emph{negative} label counts that still summed to $N$ & Use \texttt{geometric} \texttt{ratio} $\geq 0$.\\
 \vcode{132} & \texttt{balance} not exactly \texttt{balanced}/\texttt{unbalanced} & Matched exactly and case-sensitively. & Use lowercase \texttt{balanced} or \texttt{unbalanced}, or omit the key. \\
-\vcode{133} & A missing or infinite id, an id that is not an integer, or a \texttt{coords} row count different from $N$ & NumPy merged missing ids into one cluster that counted no points, and a Python list holding \texttt{1} and \texttt{"1"} into one cluster & Give every point one integer cluster id (\texttt{1}, not \texttt{1.0}, \texttt{"1"} or \texttt{true}), and one feature row.\\
+\vcode{133} & A missing or infinite ID, an ID that is not an integer, or a \texttt{coords} row count different from $N$ & NumPy merged missing IDs into one cluster that counted no points, and a Python list holding \texttt{1} and \texttt{"1"} into one cluster & Give every point one integer cluster ID (\texttt{1}, not \texttt{1.0}, \texttt{"1"} or \texttt{true}), and one feature row.\\
 \hline
-\vcode{141} & a value of the wrong type (\texttt{null} included), a block of the wrong shape, or a key the run does not read & Values are not converted correctly; a misspelt key would run on its default. & Write the value unquoted and a cluster id as one integer; write the key the message suggests, or remove it. \\
+\vcode{141} & a value of the wrong type (\texttt{null} included), a block of the wrong shape, or a key the run does not read & Values are not converted correctly; a misspelt key would run on its default. & Write the value unquoted and a cluster ID as one integer; write the key the message suggests, or remove it. \\
 \vcode{142} & A cluster named more than once for one label in two \texttt{assignment\_matrix} or two \texttt{competing\_noise} entries & One entry states how much of a label a cluster holds. & Name each cluster once per label: keep it in one row; for noise, choose one placement, or write one entry with the summed \texttt{share}. \\
 \vcode{144} & A \texttt{competing\_noise} entry whose label is a target of that cluster (its \texttt{single\_match} or an \texttt{assignment\_matrix}) & Competing noise places another label in a cluster; on the cluster's own target label the entry's \texttt{favors} moved the target's points too. & Use a different label, or remove the entry. \\
 \bottomrule
@@ -358,7 +358,7 @@ Declared cluster column & \texttt{cluster\_column} missing, not a single name, o
 Complete cluster column & Any missing value & Every point belongs to a cluster. A blank would become a cluster of its own and change $K$. \\
 At least two clusters & The cluster column holds one distinct value & A single partition has no structure for a label to agree or disagree with. \\
 Minimum cluster size & Any cluster holds fewer than $3$ points & A cluster of one or two points is a stray rather than a cluster. \\
-Integer cluster ids & Any id is not an integer (\texttt{1.0}, \texttt{C1}, \texttt{true}) & Clusters are unsupervised: an id only tells which points belong together. A name reads as a human label, and human labels are artificially correlated and may be wrong. The column's name is free. \\
+Integer cluster IDs & Any ID is not an integer (\texttt{1.0}, \texttt{C1}, \texttt{true}) & Clusters are unsupervised: an ID only tells which points belong together. A name reads as a human label, and human labels are artificially correlated and may be wrong. The column's name is free. \\
 Numeric features & Any non-cluster column is non-numeric & Every column other than the cluster column is treated as a feature, which defines the geometry the clustering was computed from. \\
 Complete features & Any missing value in a feature column & The clustering cannot have been computed from missing values, and centroid distances would evaluate to \texttt{NaN} without complaint. \\
 \bottomrule

@@ -5,7 +5,7 @@ label generator behavior are additionally explained in the user manual.
 
 ---
 
-## [0.8.0rc3] — 2026-12-29 (TestPyPI)
+## [0.8.0rc3] — 2026-12-30 (TestPyPI)
 
 ### Changed
 
